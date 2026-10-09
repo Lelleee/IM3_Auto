@@ -1,0 +1,510 @@
+// =====================================================================
+//  Scrollytelling: Unfälle nach Strassenart (Nebenstrasse -> Autobahn)
+// =====================================================================
+
+// ---------- Einstellungen ----------
+const URL_DATEN = "https://intermed3.usadahor.myhostpoint.ch/projekt/transform.php";
+const JAHR_MIN = 1992;
+const JAHR_MAX = 2025;
+const SPLIT = 2008;            // links: JAHR_MIN..SPLIT, rechts: SPLIT+1..JAHR_MAX
+
+// Reihenfolge der Geschichte. "key" muss EXAKT dem Wert von roadType in den Daten entsprechen
+// (siehe Konsole: "roadType-Werte: [...]"), "titel" ist nur die Anzeige.
+const PHASEN = [
+    { key: "Nebenstrasse", titel: "Nebenstrassen" },
+    { key: "Hauptstrasse", titel: "Hauptstrassen" },
+    { key: "Autostrasse",  titel: "Autostrassen" },
+    { key: "Autobahn",     titel: "Autobahnen" },
+];
+
+// Falls accidentType nur Codes enthält: hier Namen zuordnen, z. B. { "1": "Schleuderunfall" }
+const UNFALLTYP_NAMEN = {};
+
+// Zeitplan als Scrollfortschritt 0..1
+const ZEIT = {
+    phaseStart: [0, 0.32, 0.54, 0.76],               // ab hier gehören Diagramme/Text zur Phase
+    reveal:     [0.17, 0.34, 0.56, 0.78],            // Beschriftung blendet ein
+    hide:       [0.30, 0.52, 0.74, 1.10],            // Beschriftung blendet aus (Perspektivwechsel)
+    pans:       [[0.30, 0.34], [0.52, 0.56], [0.74, 0.78]],   // Kameraflug zum nächsten Auto
+    crash:      [0.27, 0.46, 0.68, 0.90],            // Aufprall je Phase
+    crash4b:    0.93,                                // zweiter Aufprall auf der Autobahn
+};
+
+// Anteil der Scroll-Länge für die Autofahrt; der Rest gehört dem Tunnel und der grauen Fläche
+const SCENE_END = 0.88;
+
+// ---------- Hilfsfunktionen ----------
+const $ = s => document.querySelector(s);
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const sstep = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+const lerp = (a, b, u) => a + (b - a) * u;
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const fmt = n => Math.round(n).toLocaleString("de-CH");
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+// ---------- Daten laden und aufsummieren ----------
+let data = [];
+try {
+    const res = await fetch(URL_DATEN);
+    data = await res.json();
+} catch (err) {
+    console.error("Daten konnten nicht geladen werden:", err);
+}
+if (!Array.isArray(data)) data = [];
+
+const proStrasse = {};   // { roadType: { jahr: anzahl } }
+const typen = {};        // { roadType: { accidentType: anzahl } }
+for (const e of data) {
+    const n = Number(e.accidents) || 0;
+    const j = Number(e.year);
+    proStrasse[e.roadType] ??= {};
+    proStrasse[e.roadType][j] = (proStrasse[e.roadType][j] || 0) + n;
+    typen[e.roadType] ??= {};
+    typen[e.roadType][e.accidentType] = (typen[e.roadType][e.accidentType] || 0) + n;
+}
+console.log("roadType-Werte:", Object.keys(proStrasse));
+
+const jahreAlt = range(JAHR_MIN, SPLIT);
+const jahreNeu = range(SPLIT + 1, JAHR_MAX);
+const werte = (key, jahre) => jahre.map(j => proStrasse[key]?.[j] ?? 0);
+const summe = a => a.reduce((s, v) => s + v, 0);
+
+function faktenText(i) {
+    const key = PHASEN[i].key;
+    if (!proStrasse[key]) return `Für «${esc(key)}» wurden keine Daten gefunden.`;
+    const alt = werte(key, jahreAlt), neu = werte(key, jahreNeu);
+    const avgA = summe(alt) / alt.length, avgN = summe(neu) / neu.length;
+    const top = Object.entries(typen[key]).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const name = UNFALLTYP_NAMEN[top] ?? top;
+    const diff = avgA > 0 ? Math.round((avgN - avgA) / avgA * 100) : null;
+    const diffText = diff === null ? "" : ` (${diff > 0 ? "+" : ""}${diff} %)`;
+    return `Häufigster Unfalltyp: <b>${esc(name)}</b><br>` +
+        `Ø ${fmt(avgA)} Unfälle pro Jahr früher → Ø ${fmt(avgN)} heute${diffText}`;
+}
+
+// ---------- Diagramme (links alt, rechts neu) ----------
+function chartBauen(canvasId, jahre, rechts) {
+    if (typeof Chart === "undefined") return null;
+    return new Chart(document.getElementById(canvasId), {
+        type: "line",
+        data: { labels: jahre, datasets: [{
+                data: [], borderColor: "#d62828", backgroundColor: "rgba(214,40,40,.15)",
+                fill: true, tension: 0.2, pointRadius: 0
+            }] },
+        options: {
+            maintainAspectRatio: false,
+            animation: { duration: 500 },
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, position: rechts ? "right" : "left" } }
+        }
+    });
+}
+const chartL = chartBauen("chartLinks", jahreAlt, false);
+const chartR = chartBauen("chartRechts", jahreNeu, true);
+
+// ---------- DOM ----------
+const story = $("#story"), scene = $("#scene"), world = $("#world");
+const hero = $("#hero"), speed = $("#speed");
+const caption = $("#caption"), capNum = $("#capNum"), capTitle = $("#capTitle"), capFacts = $("#capFacts");
+const panelL = $("#panelL"), panelR = $("#panelR");
+const sumL = $("#sumL"), sumR = $("#sumR");
+const tunnel = $("#tunnel");
+$("#titleL").textContent = `Früher · ${JAHR_MIN}–${SPLIT}`;
+$("#titleR").textContent = `Heute · ${SPLIT + 1}–${JAHR_MAX}`;
+
+const staticsLayer = document.createElement("div");
+const entsLayer = document.createElement("div");
+staticsLayer.className = "layer";
+entsLayer.className = "layer";
+world.append(staticsLayer, entsLayer);
+
+// ---------- Fahrzeug-Grafiken (Blick von oben, Front zeigt nach oben) ----------
+const carSVG = body => `<svg viewBox="0 0 60 110" width="60" height="110">
+  <rect x="2" y="18" width="9" height="22" rx="3" fill="#111"/>
+  <rect x="49" y="18" width="9" height="22" rx="3" fill="#111"/>
+  <rect x="2" y="70" width="9" height="22" rx="3" fill="#111"/>
+  <rect x="49" y="70" width="9" height="22" rx="3" fill="#111"/>
+  <rect x="8" y="4" width="44" height="102" rx="16" fill="${body}"/>
+  <path d="M14 32 Q30 26 46 32 L44 48 H16 Z" fill="#9ad1f5"/>
+  <rect x="14" y="48" width="32" height="24" rx="4" fill="rgba(0,0,0,.18)"/>
+  <path d="M16 72 H44 L46 84 Q30 90 14 84 Z" fill="#9ad1f5"/>
+  <rect x="13" y="6" width="9" height="5" rx="2" fill="#ffe08a"/>
+  <rect x="38" y="6" width="9" height="5" rx="2" fill="#ffe08a"/>
+  <rect x="13" y="99" width="9" height="4" rx="2" fill="#b3202a"/>
+  <rect x="38" y="99" width="9" height="4" rx="2" fill="#b3202a"/>
+</svg>`;
+
+const truckSVG = `<svg viewBox="0 0 60 170" width="60" height="170">
+  <rect x="1" y="14" width="6" height="20" rx="2" fill="#111"/>
+  <rect x="53" y="14" width="6" height="20" rx="2" fill="#111"/>
+  <rect x="1" y="128" width="6" height="30" rx="2" fill="#111"/>
+  <rect x="53" y="128" width="6" height="30" rx="2" fill="#111"/>
+  <rect x="4" y="52" width="52" height="114" rx="4" fill="#e9ecef" stroke="#adb5bd" stroke-width="2"/>
+  <path d="M10 62 H50 M10 82 H50 M10 102 H50 M10 122 H50 M10 142 H50" stroke="#ced4da" stroke-width="2"/>
+  <rect x="7" y="4" width="46" height="44" rx="10" fill="#264653"/>
+  <path d="M12 12 Q30 7 48 12 L46 24 H14 Z" fill="#9ad1f5"/>
+  <rect x="11" y="162" width="10" height="4" rx="2" fill="#b3202a"/>
+  <rect x="39" y="162" width="10" height="4" rx="2" fill="#b3202a"/>
+</svg>`;
+
+function starPath(R, r, n) {
+    let d = "";
+    for (let i = 0; i < n * 2; i++) {
+        const a = Math.PI * i / n, rad = i % 2 ? r : R;
+        d += (i ? "L" : "M") + (75 + rad * Math.cos(a)).toFixed(1) + " " + (75 + rad * Math.sin(a)).toFixed(1);
+    }
+    return d + "Z";
+}
+const boomSVG = `<svg viewBox="0 0 150 150" width="150" height="150">
+  <path d="${starPath(72, 38, 10)}" fill="#ffb703" stroke="#e63946" stroke-width="5" stroke-linejoin="round"/>
+  <path d="${starPath(44, 24, 10)}" fill="#fff3b0"/>
+</svg>`;
+
+// ---------- Animation entlang von Keyframes ----------
+const K = (p, x, y, rot) => ({ p, x, y, rot });
+
+function pose(keys, p) {
+    if (p <= keys[0].p) return keys[0];
+    const last = keys[keys.length - 1];
+    if (p >= last.p) return last;
+    let i = 0;
+    while (keys[i + 1].p < p) i++;
+    const a = keys[i], b = keys[i + 1];
+    const u = (p - a.p) / (b.p - a.p);
+    return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, rot: a.rot + (b.rot - a.rot) * u };
+}
+
+// Kreisbogen für Kurven: th in Grad, Position = Mittelpunkt + Radius * (cos, sin), Bildschirm-y zeigt nach unten
+function arc(p0, p1, mx, my, rad, th0, th1, rotOffset, n = 5) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+        const u = i / (n - 1), th = th0 + (th1 - th0) * u, t = th * Math.PI / 180;
+        out.push(K(p0 + (p1 - p0) * u, mx + rad * Math.cos(t), my + rad * Math.sin(t), th + rotOffset));
+    }
+    return out;
+}
+
+// ---------- Welt und Zeitplan aufbauen (auch bei Resize) ----------
+let W = 0, H = 0, tl = null, phaseIdx = -1, lastP = 0;
+
+function layout() {
+    W = scene.clientWidth;
+    H = scene.clientHeight;
+    const cx = W / 2;
+    const c = (a, v, b) => Math.max(a, Math.min(b, v));
+
+    const road = [
+        { cls: "neben", w: c(150, W * 0.14, 210), top: 0.40 * H, bottom: 2 * H },
+        { cls: "haupt", w: c(190, W * 0.19, 290), top: 2 * H,    bottom: 3 * H },
+        { cls: "auto",  w: c(230, W * 0.24, 350), top: 3 * H,    bottom: 4 * H },
+        { cls: "bahn",  w: c(340, W * 0.36, 520), top: 4 * H,    bottom: 5.9 * H },
+    ];
+    const [r0, r1, r2, r3] = road;
+    world.style.height = 6.4 * H + "px";
+
+    // ----- Phase 1: Parkplatz, Haus, Abbiegen -----
+    const roadLeft = cx - r0.w / 2, roadRight = cx + r0.w / 2;
+    const lane1 = cx - r0.w / 4;                       // Rechtsverkehr, Fahrt nach unten = linke Bildhälfte
+    const lotTop = 0.50 * H;
+    const lotRight = roadLeft - 14;
+    const lotW = Math.max(70, Math.min(W * 0.34, 420, lotRight - 8));
+    const lotLeft = lotRight - lotW;
+    const xLot = lotLeft + 35;                         // Mitte der ersten Parkbucht
+    const yP = lotTop + 75;
+    const rad = c(30, (lane1 - xLot) / 2, 60);
+    const aY0 = lotTop + 150;
+    const y1 = aY0 + rad;                              // Mittellinie der Ausfahrt
+    const xr = lane1 - rad;
+    const yc1 = 1.55 * H;                              // Unfallstelle Nebenstrasse
+    const yo = yc1 + 70;                               // Einfahrt des Unfallgegners
+    const gap = W < 800 ? 24 : 60;
+    const houseLeft = roadRight + gap;
+    const houseW = Math.max(70, Math.min(W * 0.26, 360, W - houseLeft - 8));
+    const houseTop = 0.44 * H, houseH = 0.30 * H;
+
+    // ----- statische Elemente -----
+    let html = "";
+    for (const r of road) {
+        html += `<div class="road ${r.cls}" style="width:${r.w}px;top:${r.top}px;height:${r.bottom - r.top}px"></div>`;
+    }
+    html += `<div class="lot" style="left:${lotLeft}px;top:${lotTop}px;width:${lotW}px;height:275px"></div>`;
+    html += `<div class="asphalt" style="left:${lotRight - 6}px;top:${y1 - 48}px;width:${roadLeft - lotRight + 12}px;height:96px"></div>`;
+    html += `<div class="asphalt" style="left:${roadRight - 4}px;top:${yo - 42}px;width:1000px;height:84px"></div>`;
+    html += `<div class="psign" style="left:${lotLeft + 6}px;top:${lotTop - 38}px">P</div>`;
+    html += `<div class="house" style="left:${houseLeft}px;top:${houseTop}px;width:${houseW}px;height:${houseH}px">` +
+        `<div class="chimney" style="left:68%;top:16%"></div></div>`;
+
+    // Bäume (feste Zufallszahlen, damit sie bei Resize gleich bleiben)
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    for (let y = 40; y < 5.45 * H; y += 60 + rnd() * 40) {
+        for (const side of [-1, 1]) {
+            if (rnd() < 0.25) continue;
+            const rd = road.find(r => y >= r.top && y < r.bottom) ?? r0;
+            const half = rd.w / 2;
+            const maxOff = cx - half - 30;
+            if (maxOff < 40) continue;
+            const off = half + 30 + rnd() * maxOff * 0.9;
+            const size = 26 + rnd() * 30;
+            const x = cx + side * off;
+            if (y > 0.30 * H && y < 1.05 * H) continue;                 // Parkplatz/Haus freihalten
+            if (side > 0 && Math.abs(y - yo) < 80) continue;            // Einfahrt freihalten
+            html += `<div class="tree" style="left:${(x - size / 2).toFixed(0)}px;top:${(y - size / 2).toFixed(0)}px;width:${size.toFixed(0)}px;height:${size.toFixed(0)}px"></div>`;
+        }
+    }
+    // Tunnel am Ende der Autobahn: Hügel mit Portal, die Strasse verschwindet darunter
+    const tunnelY = 5.55 * H;
+    html += `<div class="hill" style="left:${(-W * 0.05).toFixed(0)}px;top:${tunnelY}px;width:${(W * 1.1).toFixed(0)}px;height:${(1.2 * H).toFixed(0)}px"></div>`;
+    html += `<div class="portal" style="left:${(cx - r3.w / 2 - 26).toFixed(0)}px;top:${tunnelY - 6}px;width:${(r3.w + 52).toFixed(0)}px;height:76px">` +
+        `<div class="hole"></div><div class="tsign">TUNNEL</div></div>`;
+    tunnel.style.setProperty("--rw", r3.w.toFixed(0) + "px");
+    staticsLayer.innerHTML = html;
+
+    // ----- Fahrzeuge und ihre Bewegungen -----
+    const defs = [];
+    const add = (type, body, keys) => { const d = { type, body, keys, h: type === "truck" ? 170 : 110 }; defs.push(d); return d; };
+
+    // Dekoration: geparkte Autos
+    const bays = Math.floor(lotW / 70);
+    for (const [i, col] of [[2, "#adb5bd"], [4, "#457b9d"]]) {
+        if (i < bays) add("car", col, [K(0, lotLeft + 35 + 70 * i, yP, 180)]);
+    }
+
+    // Auto 1 (Nebenstrasse): Parkplatz -> Linkskurve -> Ausfahrt -> Rechtsabbiegen -> Unfall
+    const t1 = ZEIT.crash[0];
+    const hero1 = add("car", "#d62828", [
+        K(0, xLot, yP, 180),
+        K(0.08, xLot, yP, 180),
+        ...arc(0.105, 0.13, xLot + rad, aY0, rad, 180, 90, 0),
+        ...arc(0.16, 0.185, xr, y1 + rad, rad, -90, 0, 180),
+        K(t1, lane1, yc1, 180),
+        K(t1 + 0.015, lane1 - 12, yc1 + 14, 198),
+    ]);
+    // Gegner 1: biegt aus der Seiteneinfahrt ein (Seitenaufprall)
+    const xw = roadRight + 120;
+    add("car", "#2b6cb0", [
+        K(0, xw, yo, 270),
+        K(0.19, xw, yo, 270),
+        K(t1, lane1 + 6, yo, 270),
+        K(t1 + 0.015, lane1 - 14, yo + 8, 282),
+    ]);
+
+    // Auto 2 (Hauptstrasse): Frontalunfall mit Gegenverkehr
+    const t2 = ZEIT.crash[1];
+    const lane2 = cx - r1.w / 4, east2 = cx + r1.w / 4;
+    const y2s = 2 * H + 0.20 * H, yc2 = 2 * H + 0.55 * H;
+    const hero2 = add("car", "#2a9d8f", [
+        K(0, lane2, y2s, 180),
+        K(0.34, lane2, y2s, 180),
+        K(t2, lane2, yc2, 180),
+        K(t2 + 0.02, lane2 + 16, yc2 + 12, 160),
+    ]);
+    const opp2s = Math.min(3 * H - 70, yc2 + 0.30 * H + 100);
+    add("car", "#e9c46a", [
+        K(0, east2, opp2s, 0),
+        K(0.34, east2, opp2s, 0),
+        K(t2 - 0.03, east2, yc2 + 170, 0),
+        K(t2, lane2 + 8, yc2 + 100, -8),
+        K(t2 + 0.02, lane2 + 20, yc2 + 112, 14),
+    ]);
+
+    // Auto 3 (Autostrasse): Auffahrunfall
+    const t3 = ZEIT.crash[2];
+    const lane3 = cx - r2.w / 4;
+    const y3s = 3 * H + 0.20 * H, yc3 = 3 * H + 0.58 * H;
+    const ease = [0, 0.109, 0.33, 0.63, 1];
+    const hero3 = add("car", "#f4a261", [
+        K(0, lane3, y3s, 180),
+        K(0.56, lane3, y3s, 180),
+        ...[1, 2, 3, 4].map(i => K(0.56 + (t3 - 0.56) * i / 4, lane3, y3s + ease[i] * (yc3 - y3s), 180)),
+        K(t3 + 0.02, lane3 - 8, yc3 + 8, 170),
+    ]);
+    add("car", "#8d99ae", [
+        K(0, lane3, 3 * H + 0.45 * H, 180),
+        K(0.56, lane3, 3 * H + 0.45 * H, 180),
+        K(t3 - 0.02, lane3, yc3 + 92, 180),
+        K(t3, lane3, yc3 + 96, 180),
+        K(t3 + 0.02, lane3 + 4, yc3 + 108, 183),
+    ]);
+
+    // Auto 4 (Autobahn): Stauende, Auffahrunfall mit Lastwagen und Folgeunfall
+    const t4 = ZEIT.crash[3], t4b = ZEIT.crash4b;
+    const outer = cx - r3.w * 0.375;
+    const y5s = 4 * H + 0.28 * H, y4s = y5s + 190, yc4 = 4 * H + 0.85 * H;
+    const yT = yc4 + 126, yTs = y4s + 250;
+    const hero4 = add("car", "#7b2cbf", [
+        K(0, outer, y4s, 180),
+        K(0.78, outer, y4s, 180),
+        ...[1, 2, 3, 4].map(i => K(0.78 + (t4 - 0.78) * i / 4, outer, y4s + ease[i] * (yc4 - y4s), 180)),
+        K(t4b, outer, yc4 + 10, 183),
+        K(t4b + 0.015, outer + 6, yc4 + 22, 190),
+    ]);
+    add("car", "#1d3557", [
+        K(0, outer, y5s, 180),
+        K(0.78, outer, y5s, 180),
+        ...[1, 2, 3, 4].map(i => K(0.78 + (t4b - 0.78) * i / 4, outer, y5s + ease[i] * (yc4 - 86 - y5s), 180)),
+    ]);
+    add("truck", "", [
+        K(0, outer, yTs, 180),
+        K(0.78, outer, yTs, 180),
+        K(t4, outer, yT, 180),
+        K(t4b, outer, yT + 14, 180),
+    ]);
+
+    entsLayer.innerHTML = "";
+    for (const d of defs) {
+        const el = document.createElement("div");
+        el.className = "veh";
+        el.style.width = "60px";
+        el.style.height = d.h + "px";
+        el.dataset.type = d.type;
+        el.innerHTML = d.type === "truck" ? truckSVG : carSVG(d.body);
+        entsLayer.appendChild(el);
+        d.el = el;
+    }
+
+    // Aufprall-Effekte
+    const events = [
+        { p: ZEIT.crash[0], x: lane1 + 4, y: yc1 + 56 },
+        { p: ZEIT.crash[1], x: lane2 + 4, y: yc2 + 50 },
+        { p: ZEIT.crash[2], x: lane3,     y: yc3 + 48 },
+        { p: ZEIT.crash[3], x: outer,     y: yc4 + 50 },
+        { p: ZEIT.crash4b,  x: outer,     y: yc4 - 40 },
+    ];
+    const booms = events.map(ev => {
+        const el = document.createElement("div");
+        el.className = "boom";
+        el.innerHTML = boomSVG;
+        entsLayer.appendChild(el);
+        return { ev, el };
+    });
+
+    tl = {
+        vehicles: defs,
+        heroes: [hero1, hero2, hero3, hero4],
+        secTop: [0, 2 * H, 3 * H, 4 * H],
+        camMax: 4.6 * H,
+        booms,
+        portalY: tunnelY,                 // Vorderkante des Tunnelportals
+        tunnelCam: tunnelY - 0.55 * H,    // Kameraposition vor dem Portal
+    };
+}
+
+// ---------- Kamera ----------
+function camFollow(k, p) {
+    const y = pose(tl.heroes[k].keys, p).y;
+    let f = 0.40;                                           // Auto steht bei 40 % der Bildhöhe
+    if (k === 0) f = 0.62 + (0.40 - 0.62) * sstep((p - 0.17) / 0.05);
+    let cam = y - f * H;
+    cam = k === 0 ? Math.max(0, cam) : Math.max(tl.secTop[k], cam);
+    return Math.min(cam, tl.camMax);
+}
+
+function camera(p) {
+    for (let k = 0; k < ZEIT.pans.length; k++) {
+        const [a, b] = ZEIT.pans[k];
+        if (p >= a && p <= b) {
+            const u = sstep((p - a) / (b - a));
+            const from = camFollow(k, a), to = camFollow(k + 1, b);
+            return { y: from + (to - from) * u, pan: Math.sin(Math.PI * (p - a) / (b - a)) };
+        }
+    }
+    let k = 0;
+    for (let i = 1; i < PHASEN.length; i++) if (p > ZEIT.pans[i - 1][1]) k = i;
+    return { y: camFollow(k, p), pan: 0 };
+}
+
+// ---------- Phase wechseln (Diagramme + Text) ----------
+function setPhase(i) {
+    phaseIdx = i;
+    const { key, titel } = PHASEN[i];
+    if (!proStrasse[key]) console.warn(`roadType "${key}" kommt in den Daten nicht vor – "key" in PHASEN anpassen.`);
+    const alt = werte(key, jahreAlt), neu = werte(key, jahreNeu);
+    const max = Math.max(1, ...alt, ...neu);                // gleiche Skala links/rechts = fairer Vergleich
+    for (const [chart, d] of [[chartL, alt], [chartR, neu]]) {
+        if (!chart) continue;
+        chart.data.datasets[0].data = d;
+        chart.options.scales.y.max = max;
+        chart.update();
+    }
+    sumL.textContent = `Ø ${fmt(summe(alt) / alt.length)} Unfälle pro Jahr`;
+    sumR.textContent = `Ø ${fmt(summe(neu) / neu.length)} Unfälle pro Jahr`;
+    capNum.textContent = `Unfall ${i + 1} von ${PHASEN.length}`;
+    capTitle.textContent = titel;
+    capFacts.innerHTML = faktenText(i);
+}
+
+// ---------- Rendern in Abhängigkeit vom Scrollfortschritt ----------
+function render(p) {
+    if (!tl) return;
+    lastP = p;
+
+    let k = 0;
+    for (let i = 0; i < PHASEN.length; i++) if (p >= ZEIT.phaseStart[i]) k = i;
+    if (k !== phaseIdx) setPhase(k);
+
+    // Fahrzeuge
+    for (const v of tl.vehicles) {
+        const q = pose(v.keys, p);
+        v.el.style.transform = `translate3d(${(q.x - 30).toFixed(1)}px, ${(q.y - v.h / 2).toFixed(1)}px, 0) rotate(${q.rot.toFixed(1)}deg)`;
+    }
+
+    // Aufprall-Effekte und Kamera-Wackeln
+    let amp = 0;
+    for (const b of tl.booms) {
+        const t = p - b.ev.p;
+        let s = 0, o = 0;
+        if (t >= 0) {
+            const grow = 1 - Math.pow(1 - Math.min(1, t / 0.012), 3);
+            s = 0.2 + 0.9 * grow;
+            o = 1 - sstep((t - 0.02) / 0.03);
+            if (t < 0.02) amp += (1 - t / 0.02) * 8;
+        }
+        b.el.style.opacity = o.toFixed(3);
+        b.el.style.transform = `translate3d(${b.ev.x.toFixed(1)}px, ${b.ev.y.toFixed(1)}px, 0) scale(${s.toFixed(3)}) rotate(${(Math.max(0, t) * 900).toFixed(1)}deg)`;
+    }
+    const cam = camera(p);
+    const dx = Math.sin(p * 5200) * amp, dy = Math.cos(p * 6100) * amp;
+    world.style.transform = `translate3d(${dx.toFixed(1)}px, ${(-cam.y + dy).toFixed(1)}px, 0)`;
+    speed.style.opacity = (cam.pan * 0.9).toFixed(3);
+
+    // Landingpage-Titel
+    const h = 1 - sstep((p - 0.015) / 0.06);
+    hero.style.opacity = h.toFixed(3);
+    hero.style.visibility = h <= 0.001 ? "hidden" : "visible";
+
+    // Beschriftung: erst Titel, nach dem Aufprall die Fakten aus den Daten
+    const a = sstep((p - ZEIT.reveal[k]) / 0.02) * (1 - sstep((p - ZEIT.hide[k]) / 0.02));
+    caption.style.opacity = a.toFixed(3);
+    capFacts.style.opacity = sstep((p - ZEIT.crash[k]) / 0.02).toFixed(3);
+
+    // Diagramme links/rechts erscheinen, sobald das Auto auf der Strasse ist
+    const pa = sstep((p - 0.18) / 0.05);
+    panelL.style.opacity = pa.toFixed(3);
+    panelR.style.opacity = pa.toFixed(3);
+}
+
+function progress() {
+    const r = story.getBoundingClientRect();
+    const len = r.height - window.innerHeight;
+    return len > 0 ? clamp01(-r.top / len) : 0;
+}
+
+let ticking = false;
+function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { ticking = false; render(progress()); });
+}
+
+let resizing = false;
+function onResize() {
+    if (resizing) return;
+    resizing = true;
+    requestAnimationFrame(() => { resizing = false; layout(); render(progress()); });
+}
+
+layout();
+render(progress());
+window.addEventListener("scroll", onScroll, { passive: true });
+window.addEventListener("resize", onResize);
