@@ -469,14 +469,14 @@ function render(p) {
     speed.style.opacity = (cam.pan * 0.9).toFixed(3);
 
     // Landingpage-Titel
-    const h = 1 - sstep((p - 0.015) / 0.06);
+    const h = 1 - sstep((p - 0.12) / 0.06);
     hero.style.opacity = h.toFixed(3);
     hero.style.visibility = h <= 0.001 ? "hidden" : "visible";
 
     // Beschriftung: erst Titel, nach dem Aufprall die Fakten aus den Daten
     const a = sstep((p - ZEIT.reveal[k]) / 0.02) * (1 - sstep((p - ZEIT.hide[k]) / 0.02));
     caption.style.opacity = a.toFixed(3);
-    capFacts.style.opacity = sstep((p - ZEIT.crash[k]) / 0.02).toFixed(3);
+    capFacts.style.opacity = sstep((p - ZEIT.reveal[k]) / 0.02).toFixed(3);
 
     // Diagramme links/rechts erscheinen, sobald das Auto auf der Strasse ist
     const pa = sstep((p - 0.18) / 0.05);
