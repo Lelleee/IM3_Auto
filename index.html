@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Unfälle auf Schweizer Strassen</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<section id="story">
+    <div class="stage">
+        <div class="scene" id="scene">
+
+            <!-- Die ganze Welt (Strassen, Parkplatz, Haus, Autos) wird per JS gebaut -->
+            <div class="world" id="world"></div>
+
+            <!-- Fahrtwind-Streifen beim Perspektivwechsel -->
+            <div class="speed" id="speed"></div>
+
+            <!-- Tunnel am Ende: Übergang zur grauen Fläche (Footer) -->
+            <div class="tunnel" id="tunnel">
+                <div class="t-road"></div>
+                <div class="t-walls"></div>
+                <div class="t-glow"></div>
+                <div class="t-exit"></div>
+            </div>
+
+            <!-- Landingpage-Titel -->
+            <header class="hero" id="hero">
+                <p class="kicker">Datenreise 1979–2025</p>
+                <h1>Unfälle auf Schweizer Strassen</h1>
+                <p class="sub">Eine Fahrt von der Nebenstrasse bis auf die Autobahn</p>
+                <p class="hint">↓ Scrollen</p>
+            </header>
+
+            <!-- Beschriftung der aktuellen Strassenart -->
+            <div class="caption" id="caption">
+                <span class="num" id="capNum"></span>
+                <h2 id="capTitle"></h2>
+                <p id="capFacts"></p>
+            </div>
+
+            <!-- Links: ältere Daten, rechts: neuere Daten -->
+            <aside class="panel left" id="panelL">
+                <h3 id="titleL"></h3>
+                <div class="chartbox"><canvas id="chartLinks"></canvas></div>
+                <p class="sum" id="sumL"></p>
+            </aside>
+
+            <aside class="panel right" id="panelR">
+                <h3 id="titleR"></h3>
+                <div class="chartbox"><canvas id="chartRechts"></canvas></div>
+                <p class="sum" id="sumR"></p>
+            </aside>
+
+        </div>
+    </div>
+</section>
+
+<!-- Graue Fläche nach dem Tunnel: Platz für weitere Infos -->
+<footer class="footer" id="footer">
+    <div class="footer-inner">
+        <h2>Mehr zur Geschichte</h2>
+
+        <div class="footer-grid">
+            <section>
+                <h3>Über das Projekt</h3>
+                <p>Eine Scroll-Geschichte über Strassenverkehrsunfälle: vom Parkplatz über die Nebenstrasse bis auf die Autobahn. Links siehst du jeweils die früheren, rechts die neueren Jahre.</p>
+            </section>
+
+            <section>
+                <h3>Daten</h3>
+                <p>Die Daten werden mit <code>transform.php</code> nach Jahr, Monat, Wochentag, Strassenart, Unfalltyp und Unfallschwere zusammengefasst.</p>
+                <p class="todo">Quelle: hier Datenquelle und Link eintragen.</p>
+            </section>
+
+            <section>
+                <h3>Umsetzung</h3>
+                <p>Umgesetzt mit HTML, CSS, JavaScript und Chart.js. Die Fahrzeugszenen sind illustrativ und keine Rekonstruktion realer Unfälle.</p>
+            </section>
+        </div>
+
+        <div class="footer-bottom">
+            <span>© 2026 · Autor:innen eintragen</span>
+            <a href="#story">↑ Nach oben</a>
+        </div>
+    </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="script.js" type="module"></script>
+</body>
+</html>
