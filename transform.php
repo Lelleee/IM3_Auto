@@ -15,16 +15,15 @@ $data = json_decode($json, true);
 // Array für transformierte Daten
 $result = [];
 
-// Die extrahierten Fussgängerunfälle holen
+// Die extrahierten Unfälle holen
 $accidents = $data["accidents"];
 
 
-// Durch alle Fussgängerunfälle gehen
+// Durch alle Unfälle gehen
 foreach ($accidents as $accident) {
 
     $year = $accident["year"];
-    $month = $accident["month"];
-    $weekday = $accident["weekday"];
+    $season = $accident["season"];
     $roadType = $accident["roadType"];
     $accidentType = $accident["accidentType"];
     $severity = $accident["severity"];
@@ -34,8 +33,7 @@ foreach ($accidents as $accident) {
     // Eindeutiger Schlüssel für diese Kombination
     $key =
         $year . "-" .
-        $month . "-" .
-        $weekday . "-" .
+        $season . "-" .
         $roadType . "-" .
         $accidentType . "-" .
         $severity;
@@ -47,8 +45,7 @@ foreach ($accidents as $accident) {
 
         $result[$key] = [
             "year" => $year,
-            "month" => $month,
-            "weekday" => $weekday,
+            "season" => $season,
             "roadType" => $roadType,
             "accidentType" => $accidentType,
             "severity" => $severity,
@@ -71,5 +68,5 @@ header("Content-Type: application/json; charset=utf-8");
 
 echo json_encode(
     $result,
-    JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
+    JSON_UNESCAPED_UNICODE
 );

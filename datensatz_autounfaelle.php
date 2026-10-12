@@ -3,6 +3,12 @@
 header('Content-Type: application/json; charset=utf-8');
 
 
+// Welcher Unfalltyp soll übernommen werden?
+// null = alle Unfalltypen (nötig, damit pro Strassenart der häufigste Typ ermittelt werden kann)
+// z. B. "Fussgängerunfall" = nur diesen Typ
+$nurUnfalltyp = null;
+
+
 // JSON-Datei laden
 $response = file_get_contents(
     __DIR__ . "/px-x-1106010100_102_20260928-141843.json"
@@ -70,11 +76,20 @@ $anzahlJahre = 34;
 $index = 0;
 
 
+// Die Schleifen gehen in derselben Reihenfolge durch wie die Dimensionen im JSON.
+// Die zwölf Monate werden zu zwei Saisons zusammengefasst (Winter / Sommer),
+// der Wochentag wird nur durchlaufen, damit $index stimmt, und aufsummiert.
+// Sonst wären es über 100'000 Zeilen statt wenige Tausend.
+
 for ($schwere = 0; $schwere < $anzahlUnfallschwere; $schwere++) {
 
     for ($typ = 0; $typ < $anzahlUnfalltypen; $typ++) {
 
         for ($monat = 0; $monat < $anzahlMonate; $monat++) {
+
+            // $monat: 0 = Januar ... 11 = Dezember
+            // April (3) bis September (8) = Sommer, Oktober bis März = Winter
+            $saison = ($monat >= 3 && $monat <= 8) ? "Sommer" : "Winter";
 
             for ($wochentag = 0; $wochentag < $anzahlWochentage; $wochentag++) {
 
@@ -82,40 +97,31 @@ for ($schwere = 0; $schwere < $anzahlUnfallschwere; $schwere++) {
 
                     for ($jahr = 0; $jahr < $anzahlJahre; $jahr++) {
 
-                        $anzahl = $values[$index];
+                        $anzahl = $values[$index] ?? 0;
 
 
-                        // Nur Fussgängerunfälle übernehmen
+                        // Nur Zellen mit Unfällen, und nur den gewünschten Unfalltyp
                         if (
-                            $unfalltypLabels[$typ] == "Fussgängerunfall"
-                            && $anzahl > 0
+                            $anzahl > 0
+                            && ($nurUnfalltyp === null || $unfalltypLabels[$typ] == $nurUnfalltyp)
                         ) {
 
-                            $datensatz = [];
+                            // Eine Zeile pro Jahr, Saison, Strassenart, Unfalltyp und Unfallschwere
+                            $key = $jahr . "-" . $saison . "-" . $strasse . "-" . $typ . "-" . $schwere;
 
-                            $datensatz["year"] =
-                                $jahrLabels[$jahr];
+                            if (!isset($accidents[$key])) {
 
-                            $datensatz["month"] =
-                                $monatLabels[$monat];
+                                $accidents[$key] = [
+                                    "year" => $jahrLabels[$jahr],
+                                    "season" => $saison,
+                                    "roadType" => $strassenartLabels[$strasse],
+                                    "accidentType" => $unfalltypLabels[$typ],
+                                    "severity" => $unfallschwereLabels[$schwere],
+                                    "count" => 0
+                                ];
+                            }
 
-                            $datensatz["weekday"] =
-                                $wochentagLabels[$wochentag];
-
-                            $datensatz["roadType"] =
-                                $strassenartLabels[$strasse];
-
-                            $datensatz["accidentType"] =
-                                $unfalltypLabels[$typ];
-
-                            $datensatz["severity"] =
-                                $unfallschwereLabels[$schwere];
-
-                            $datensatz["count"] =
-                                $anzahl;
-
-
-                            $accidents[] = $datensatz;
+                            $accidents[$key]["count"] += $anzahl;
                         }
 
 
@@ -128,7 +134,7 @@ for ($schwere = 0; $schwere < $anzahlUnfallschwere; $schwere++) {
 }
 
 
-$returnArray["accidents"] = $accidents;
+$returnArray["accidents"] = array_values($accidents);
 
 
 // JSON ausgeben
