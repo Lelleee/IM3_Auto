@@ -227,3 +227,128 @@ body {
     .caption h2 { font-size: 1.1rem; }
     .caption p { font-size: .8rem; }
 }
+
+/* =========================================
+   GREY START AND END SURFACES
+   ========================================= */
+
+#story {
+    position: relative;
+    background: #8eac79;
+}
+
+/* Title area */
+#hero {
+    position: relative;
+    z-index: 5;
+    box-sizing: border-box;
+    min-height: 300px;
+    padding: 55px 24px 70px;
+    text-align: center;
+    color: #202820;
+    background: #77787d;
+    border-bottom: 5px solid #56575b;
+}
+
+#hero .hero-eyebrow,
+#story-footer .footer-eyebrow {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+#hero h1 {
+    margin: 22px 0 12px;
+    font-size: clamp(34px, 6vw, 82px);
+    line-height: 1.05;
+    font-weight: 800;
+}
+
+#hero .hero-subtitle {
+    margin: 0;
+    font-size: clamp(16px, 2vw, 26px);
+}
+
+#hero .hero-scroll {
+    margin-top: 30px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* Grey ground used behind the road portals */
+.rock-surface {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    overflow: hidden;
+    pointer-events: none;
+    background-color: #77787d;
+    background-image:
+            repeating-linear-gradient(
+                    0deg,
+                    transparent 0,
+                    transparent 33px,
+                    rgba(255,255,255,.035) 34px,
+                    transparent 36px
+            );
+    border-color: #56575b;
+    border-style: solid;
+    box-sizing: border-box;
+}
+
+.rock-start {
+    border-bottom-width: 5px;
+}
+
+.rock-end {
+    border-top-width: 5px;
+}
+
+/* Tunnel graphic */
+.portal-svg {
+    position: absolute;
+    pointer-events: none;
+    overflow: visible;
+}
+
+.portal-svg svg {
+    display: block;
+    width: 100%;
+    height: 230px;
+}
+
+/* Footer */
+#story-footer {
+    position: relative;
+    z-index: 5;
+    box-sizing: border-box;
+    min-height: 260px;
+    padding: 60px 24px;
+    text-align: center;
+    color: #202820;
+    background: #77787d;
+    border-top: 5px solid #56575b;
+}
+
+#story-footer h2 {
+    margin: 18px 0;
+    font-size: clamp(28px, 4vw, 52px);
+}
+
+#story-footer p {
+    line-height: 1.6;
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+    #hero {
+        min-height: 260px;
+        padding: 40px 16px 50px;
+    }
+
+    #story-footer {
+        min-height: 220px;
+        padding: 42px 18px;
+    }
+}
