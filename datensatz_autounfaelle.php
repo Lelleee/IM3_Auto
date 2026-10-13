@@ -9,6 +9,11 @@ header('Content-Type: application/json; charset=utf-8');
 $nurUnfalltyp = null;
 
 
+// Saison: Die Monate werden zu zwei Saisons zusammengefasst
+// Sommer = April bis September, Winter = Oktober bis März
+$sommerMonate = [4, 5, 6, 7, 8, 9];
+
+
 // JSON-Datei laden
 $response = file_get_contents(
     __DIR__ . "/px-x-1106010100_102_20260928-141843.json"
@@ -38,8 +43,10 @@ $unfalltypLabels = array_values(
     $dimension["Unfalltyp"]["category"]["label"]
 );
 
-$monatLabels = array_values(
-    $dimension["Unfallmonat"]["category"]["label"]
+// Monatsnummern (1 = Januar ... 12 = Dezember) in der Reihenfolge der Dimension
+$monatNummern = array_map(
+    "intval",
+    array_keys($dimension["Unfallmonat"]["category"]["index"])
 );
 
 $wochentagLabels = array_values(
@@ -87,9 +94,9 @@ for ($schwere = 0; $schwere < $anzahlUnfallschwere; $schwere++) {
 
         for ($monat = 0; $monat < $anzahlMonate; $monat++) {
 
-            // $monat: 0 = Januar ... 11 = Dezember
-            // April (3) bis September (8) = Sommer, Oktober bis März = Winter
-            $saison = ($monat >= 3 && $monat <= 8) ? "Sommer" : "Winter";
+            // Zu welcher Saison gehört dieser Monat?
+            // April bis September = Sommer, Oktober bis März = Winter
+            $saison = in_array($monatNummern[$monat], $sommerMonate) ? "Sommer" : "Winter";
 
             for ($wochentag = 0; $wochentag < $anzahlWochentage; $wochentag++) {
 

@@ -167,7 +167,7 @@ body {
 .hero {
     position: absolute;
     left: 0; right: 0;
-    top: 7vh;
+    top: 0vh;
     z-index: 5;
     padding: 0 1rem;
     text-align: center;
@@ -245,9 +245,7 @@ body {
     min-height: 300px;
     padding: 55px 24px 70px;
     text-align: center;
-    color: #202820;
-    background: #77787d;
-    border-bottom: 5px solid #56575b;
+
 }
 
 #hero .hero-eyebrow,
@@ -351,4 +349,104 @@ body {
         min-height: 220px;
         padding: 42px 18px;
     }
+}
+/* =========================================
+   TEXTFELD RECHTS: SOMMER / WINTER
+   ========================================= */
+
+.panel.right { width: min(30vw, 400px); }
+
+.season { font-size: .82rem; line-height: 1.4; }
+.season .s-head { margin: 0 0 .5rem; font-weight: 700; }
+.season .s-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: #ddd; }
+.season .s-legend { display: flex; justify-content: space-between; gap: .5rem; margin: .3rem 0 .6rem; font-size: .9em; font-weight: 600; }
+.season .s-legend i { display: inline-block; width: .6em; height: .6em; margin-right: .3em; border-radius: 50%; }
+.season table { width: 100%; margin: 0 0 .5rem; border-collapse: collapse; }
+.season th, .season td { padding: .25rem .4rem .25rem 0; text-align: left; vertical-align: top; border-top: 1px solid rgba(0,0,0,.1); }
+.season th { width: 34%; font-weight: 600; color: #555; }
+.season tr:first-child th, .season tr:first-child td { border-top: 0; font-size: .92em; }
+.season .s-line { margin: 0 0 .3rem; }
+.season .s-note { margin: .4rem 0 0; font-size: .78em; color: #666; }
+.season code { padding: 0 .25em; border-radius: 3px; background: rgba(0,0,0,.08); }
+
+@media (max-width: 820px) {
+    .panel.right { width: calc(50% - 12px); }
+    .season { font-size: .72rem; }
+    .season .s-more { display: none; }
+}
+
+/* =========================================
+   TUNNEL AM STRASSENANFANG
+   --rw       = Breite der Nebenstrasse (kommt aus JS)
+   --road-top = Oberkante der Nebenstrasse (kommt aus JS)
+   Alle Masse sind Vielfache von --rw (aus dem SVG abgeleitet)
+   ========================================= */
+
+.world { --rw: 175px; --road-top: 40vh; }   /* Fallback, JS überschreibt */
+
+/* Felsfläche über dem Portal */
+.start-rock {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: calc(var(--road-top) - var(--rw) * 0.293);
+    background-color: #a3a5af;
+    background-image:
+            repeating-linear-gradient(115deg, transparent 0 70px, rgba(86,87,91,.35) 70px 72px, transparent 72px 150px),
+            repeating-linear-gradient(65deg,  transparent 0 110px, rgba(86,87,91,.25) 110px 112px, transparent 112px 230px);
+    border-bottom: 4px solid #56575b;
+    box-shadow: 0 10px 18px rgba(0,0,0,.25);
+}
+
+/* Portal: Box-Verhältnis wie im SVG (443 x 336, Strasse 251 breit) */
+.start-portal {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    top: calc(var(--road-top) - var(--rw) * 0.978);   /* Öffnung endet genau am Strassenanfang */
+    width: calc(var(--rw) * 1.764);
+    height: calc(var(--rw) * 1.338);
+    background: #393b41;
+    border-radius: 8px;
+}
+
+.start-portal > * { position: absolute; }
+
+/* Hellere Dachfläche */
+.sp-roof {
+    left: 1.6%; top: 1.7%;
+    width: 96.9%; height: 31%;
+    background: #64656d;
+    border-radius: 8px;
+}
+
+/* Seitenpfeiler */
+.sp-pillar { top: 35.3%; height: 61.9%; background: #64656d; }
+.sp-pillar.l { left: 2.2%;  width: 8.4%; }
+.sp-pillar.r { left: 89.5%; width: 8.7%; }
+
+/* Schräge Flügelmauern */
+.sp-wing { background: #35353c; }
+.sp-wing.l {
+    left: 10.6%; top: 35.1%; width: 8.7%; height: 64.3%;
+    clip-path: polygon(0 0, 100% 22.5%, 100% 58.9%, 20.7% 100%, 0 99%);
+}
+.sp-wing.r {
+    left: 80.7%; top: 35.3%; width: 9.2%; height: 64.1%;
+    clip-path: polygon(100% 0, 100% 99%, 78.3% 100%, 0 58.8%, 0 22.3%);
+}
+
+/* Dunkle Tunnelöffnung mit Mittellinie */
+.sp-hole {
+    left: 19.3%; top: 35.3%;
+    width: 61.4%; height: 37.8%;
+    background: linear-gradient(#15161a, #26282d);
+    box-shadow: inset 0 8px 14px rgba(0,0,0,.6);
+}
+.sp-hole i {
+    position: absolute;
+    left: 49%; top: 12%;
+    width: 1.9%; height: 50%;
+    background: #fbfafa;
 }

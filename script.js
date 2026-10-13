@@ -6,7 +6,6 @@
 const URL_DATEN = "https://intermed3.usadahor.myhostpoint.ch/projekt/transform.php";
 const JAHR_MIN = 1992;
 const JAHR_MAX = 2025;
-const SPLIT = 2008;      // links: JAHR_MIN..SPLIT, rechts: SPLIT+1..JAHR_MAX
 
 // ---------- Codes des BFS-Datensatzes (Strassenverkehrsunfälle) und ihre Namen ----------
 // Die Daten liefern Nummern. Die Zuordnung steht hier; die Werte dürfen auch schon als Text kommen.
@@ -36,6 +35,13 @@ const SCHWERE_NAMEN = {
     317:   { name: "Unfall mit Getöteten",         kurz: "Getötete",         farbe: "#7a0f1b" },
 };
 const SCHWERE_REIHE = ["31500", "3160", "317"];
+
+// Saison: kommt von transform.php im Feld "season" (April–September = Sommer, Oktober–März = Winter)
+const SAISON_REIHE = ["Sommer", "Winter"];
+const SAISON_NAMEN = {
+    Sommer: { kurz: "Apr–Sep", farbe: "#f28e2b" },
+    Winter: { kurz: "Okt–Mär", farbe: "#4e79a7" },
+};
 
 // Reihenfolge der Geschichte. "code" ist der Code der Strassenart (siehe STRASSEN_NAMEN),
 // "titel" ist nur die Anzeige.
@@ -98,6 +104,7 @@ const nameVon = (tabelle, code) => {
 const proStrasse = {};   // { strassenCode: { jahr: anzahl } }
 const typen = {};        // { strassenCode: { unfalltypCode: anzahl } }
 const schwere = {};      // { strassenCode: { schwereCode: anzahl } }
+const saisons = {};      // { strassenCode: { Sommer: { n, typen, schwere }, Winter: { … } } }
 for (const e of data) {
     const j = Number(e.year);
     if (j < JAHR_MIN || j > JAHR_MAX) continue;
@@ -111,15 +118,26 @@ for (const e of data) {
     typen[strasse][typ] = (typen[strasse][typ] || 0) + n;
     schwere[strasse] ??= {};
     schwere[strasse][sch] = (schwere[strasse][sch] || 0) + n;
+
+    // Saison (Sommer/Winter), falls transform.php das Feld "season" liefert
+    const saison = SAISON_REIHE.find(s => s.toLowerCase() === String(e.season ?? "").trim().toLowerCase());
+    if (saison) {
+        const sa = ((saisons[strasse] ??= {})[saison] ??= { n: 0, typen: {}, schwere: {} });
+        sa.n += n;
+        sa.typen[typ] = (sa.typen[typ] || 0) + n;
+        sa.schwere[sch] = (sa.schwere[sch] || 0) + n;
+    }
 }
 console.log("Strassenarten in den Daten:", Object.keys(proStrasse).map(c => `${c} = ${nameVon(STRASSEN_NAMEN, c)}`));
+console.log("Saison-Daten:", Object.keys(saisons).length ? "vorhanden" : "fehlen – transform.php mit dem Feld «season» hochladen");
 for (const [dim, set] of Object.entries(unbekannt)) {
     if (set.size) console.warn(`Unbekannte ${dim}-Werte: ${[...set].join(", ")} – bitte die Tabelle oben ergänzen. ` +
         `Falls dort kleine Zahlen wie 0, 1, 2 … in anderer Reihenfolge stehen, liefert die PHP-Datei evtl. Positionen statt Codes.`);
 }
 
-const jahreAlt = range(JAHR_MIN, SPLIT);
-const jahreNeu = range(SPLIT + 1, JAHR_MAX);
+const jahreAlt = range(JAHR_MIN);
+const jahreNeu = range(JAHR_MAX);
+const jahreAlle = range(JAHR_MIN, JAHR_MAX);
 const werte = (code, jahre) => jahre.map(j => proStrasse[code]?.[j] ?? 0);
 const summe = a => a.reduce((s, v) => s + v, 0);
 const rangliste = obj => Object.entries(obj).sort((a, b) => b[1] - a[1]);
@@ -155,8 +173,60 @@ function faktenText(i) {
         `<span style="display:block;margin-top:.35rem">Ø ${fmt(avgA)} Unfälle pro Jahr früher → Ø ${fmt(avgN)} heute${diffText}</span>`;
 }
 
-// ---------- Diagramme (links alt, rechts neu) ----------
-function chartBauen(canvasId, jahre, rechts) {
+// ---------- Textfeld rechts: Sommer und Winter plus weitere Details ----------
+function saisonText(i) {
+    const { code, titel } = PHASEN[i];
+    const kopf = `<p class="s-head">${esc(titel)} · ${JAHR_MIN}–${JAHR_MAX}</p>`;
+    if (!proStrasse[code]) return kopf + `<p class="s-note">Keine Daten gefunden.</p>`;
+    const s = saisons[code];
+    if (!s) return kopf + `<p class="s-note">Für die Aufteilung in Sommer und Winter braucht die Seite die aktualisierte <code>transform.php</code> (Feld <code>season</code>).</p>`;
+
+    const jahre = JAHR_MAX - JAHR_MIN + 1;
+    const total = summe(SAISON_REIHE.map(n => s[n]?.n || 0));
+    const pz = anteil => prozent(anteil).replace(" ", " ");   // «35 %» nicht umbrechen
+
+    // Kennzahlen pro Saison
+    const sp = {};
+    for (const n of SAISON_REIHE) {
+        const a = s[n] ?? { n: 0, typen: {}, schwere: {} };
+        const typ = rangliste(a.typen)[0];
+        const schwer = (a.schwere["3160"] || 0) + (a.schwere["317"] || 0);
+        sp[n] = {
+            anteil: a.n / total,
+            anzahl: fmt(a.n),
+            proJahr: fmt(a.n / jahre),
+            typ: typ ? `${esc(nameVon(UNFALLTYP_NAMEN, typ[0]))} (${pz(typ[1] / a.n)})` : "–",
+            folgen: a.n ? pz(schwer / a.n) : "–",
+        };
+    }
+    const balken = SAISON_REIHE.map(n =>
+        `<span style="width:${(sp[n].anteil * 100).toFixed(2)}%;background:${SAISON_NAMEN[n].farbe}"></span>`).join("");
+    const legende = SAISON_REIHE.map(n =>
+        `<span><i style="background:${SAISON_NAMEN[n].farbe}"></i>${n} ${pz(sp[n].anteil)}</span>`).join("");
+    const zeile = (label, feld) => `<tr><th>${label}</th>${SAISON_REIHE.map(n => `<td>${sp[n][feld]}</td>`).join("")}</tr>`;
+    const kopfzeile = `<tr><th></th>${SAISON_REIHE.map(n => `<td><b>${n}</b><br>${SAISON_NAMEN[n].kurz}</td>`).join("")}</tr>`;
+
+    // Verlauf über alle Jahre
+    const reihe = jahreAlle.map(j => [j, proStrasse[code]?.[j] ?? 0]);
+    const hoch = reihe.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const tief = reihe.reduce((a, b) => (b[1] < a[1] ? b : a));
+    const erst = reihe[0], letzt = reihe[reihe.length - 1];
+    const veraend = erst[1] > 0 ? Math.round((letzt[1] - erst[1]) / erst[1] * 100) : null;
+    const veraendText = veraend === null ? "" : ` (${veraend > 0 ? "+" : ""}${veraend} %)`;
+
+    return kopf +
+        `<div class="s-bar">${balken}</div>` +
+        `<div class="s-legend">${legende}</div>` +
+        `<div class="s-more">` +
+        `<table>${kopfzeile}${zeile("Unfälle", "anzahl")}${zeile("Ø pro Jahr", "proJahr")}${zeile("Häufigster Typ", "typ")}${zeile("Schwere Folgen¹", "folgen")}</table>` +
+        `<p class="s-line">Höchststand <b>${hoch[0]}</b> (${fmt(hoch[1])} Unfälle), Tiefststand <b>${tief[0]}</b> (${fmt(tief[1])})</p>` +
+        `<p class="s-line">${erst[0]} → ${letzt[0]}: ${fmt(erst[1])} → ${fmt(letzt[1])} Unfälle${veraendText}</p>` +
+        `<p class="s-note">¹ Unfälle mit Schwerverletzten oder Getöteten</p>` +
+        `</div>`;
+}
+
+// ---------- Diagramm links: alle Jahre in einem Verlauf ----------
+function chartBauen(canvasId, jahre) {
     if (typeof Chart === "undefined") return null;
     return new Chart(document.getElementById(canvasId), {
         type: "line",
@@ -168,22 +238,21 @@ function chartBauen(canvasId, jahre, rechts) {
             maintainAspectRatio: false,
             animation: { duration: 500 },
             plugins: { legend: { display: false } },
-            scales: { y: { beginAtZero: true, position: rechts ? "right" : "left" } }
+            scales: { y: { beginAtZero: true } }
         }
     });
 }
-const chartL = chartBauen("chartLinks", jahreAlt, false);
-const chartR = chartBauen("chartRechts", jahreNeu, true);
+const chartL = chartBauen("chartLinks", jahreAlle);
 
 // ---------- DOM ----------
 const story = $("#story"), scene = $("#scene"), world = $("#world");
 const hero = $("#hero"), wolken = $("#wolken");
 const caption = $("#caption"), capNum = $("#capNum"), capTitle = $("#capTitle"), capFacts = $("#capFacts");
 const panelL = $("#panelL"), panelR = $("#panelR");
-const sumL = $("#sumL"), sumR = $("#sumR");
+const sumL = $("#sumL"), seasonBox = $("#seasonText");
 const tunnel = $("#tunnel");
-$("#titleL").textContent = `Früher · ${JAHR_MIN}–${SPLIT}`;
-$("#titleR").textContent = `Heute · ${SPLIT + 1}–${JAHR_MAX}`;
+$("#titleL").textContent = `Entwicklung · ${JAHR_MIN}–${JAHR_MAX}`;
+$("#titleR").textContent = "Sommer und Winter";
 
 const staticsLayer = document.createElement("div");
 const entsLayer = document.createElement("div");
@@ -219,6 +288,8 @@ const truckSVG = `<svg viewBox="0 0 60 170" width="60" height="170">
   <rect x="11" y="162" width="10" height="4" rx="2" fill="#b3202a"/>
   <rect x="39" y="162" width="10" height="4" rx="2" fill="#b3202a"/>
 </svg>`;
+
+//const tunnel =
 
 function starPath(R, r, n) {
     let d = "";
@@ -275,6 +346,10 @@ function layout() {
     const [r0, r1, r2, r3] = road;
     world.style.height = 6.4 * H + "px";
 
+    // Tunnel am Anfang: CSS bekommt Strassenbreite und Strassenanfang
+    world.style.setProperty("--rw", r0.w + "px");
+    world.style.setProperty("--road-top", r0.top + "px");
+
     // ----- Phase 1: Parkplatz, Haus, Abbiegen -----
     const roadLeft = cx - r0.w / 2, roadRight = cx + r0.w / 2;
     const lane1 = cx - r0.w / 4;                       // Rechtsverkehr, Fahrt nach unten = linke Bildhälfte
@@ -320,19 +395,20 @@ function layout() {
             const off = half + 30 + rnd() * maxOff * 0.9;
             const size = 26 + rnd() * 30;
             const x = cx + side * off;
-            if (y > 0.30 * H && y < 1.05 * H) continue;                 // Parkplatz/Haus freihalten
+            if (y < 1.05 * H) continue;                // Parkplatz/Haus freihalten
             if (side > 0 && Math.abs(y - yo) < 80) continue;            // Einfahrt freihalten
             html += `<div class="tree" style="left:${(x - size / 2).toFixed(0)}px;top:${(y - size / 2).toFixed(0)}px;width:${size.toFixed(0)}px;height:${size.toFixed(0)}px"></div>`;
         }
     }
-    // Tunnel am Ende der Autobahn: Hügel mit Portal, die Strasse verschwindet darunter
 
+    // Tunnel am Ende der Autobahn: Hügel mit Portal, die Strasse verschwindet darunter
     const tunnelY = 5.55 * H;
     html += `<div class="hill" style="left:${(-W * 0.05).toFixed(0)}px;top:${tunnelY}px;width:${(W * 1.1).toFixed(0)}px;height:${(1.2 * H).toFixed(0)}px"></div>`;
     html += `<div class="portal" style="left:${(cx - r3.w / 2 - 26).toFixed(0)}px;top:${tunnelY - 6}px;width:${(r3.w + 52).toFixed(0)}px;height:76px">` +
-        `<div class="hole"></div><div class="tsign">TUNNEL</div></div>`;
+        `<div class="hole"></div><div class="tsign"></div></div>`;
     tunnel.style.setProperty("--rw", r3.w.toFixed(0) + "px");
     staticsLayer.innerHTML = html;
+
 
     // ----- Fahrzeuge und ihre Bewegungen -----
     const defs = [];
@@ -493,16 +569,13 @@ function setPhase(i) {
     phaseIdx = i;
     const { code, titel } = PHASEN[i];
     if (!proStrasse[code]) console.warn(`Strassenart ${code} (${nameVon(STRASSEN_NAMEN, code)}) kommt in den Daten nicht vor.`);
-    const alt = werte(code, jahreAlt), neu = werte(code, jahreNeu);
-    const max = Math.max(1, ...alt, ...neu);                // gleiche Skala links/rechts = fairer Vergleich
-    for (const [chart, d] of [[chartL, alt], [chartR, neu]]) {
-        if (!chart) continue;
-        chart.data.datasets[0].data = d;
-        chart.options.scales.y.max = max;
-        chart.update();
+    const alle = werte(code, jahreAlle);
+    if (chartL) {
+        chartL.data.datasets[0].data = alle;
+        chartL.update();
     }
-    sumL.textContent = `Ø ${fmt(summe(alt) / alt.length)} Unfälle pro Jahr`;
-    sumR.textContent = `Ø ${fmt(summe(neu) / neu.length)} Unfälle pro Jahr`;
+    sumL.textContent = `Ø ${fmt(summe(alle) / alle.length)} Unfälle pro Jahr`;
+    seasonBox.innerHTML = saisonText(i);
     capNum.textContent = `Unfall ${i + 1} von ${PHASEN.length}`;
     capTitle.textContent = titel;
     capFacts.innerHTML = faktenText(i);
