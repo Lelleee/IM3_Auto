@@ -6,6 +6,7 @@
 const URL_DATEN = "https://intermed3.usadahor.myhostpoint.ch/projekt/transform.php";
 const JAHR_MIN = 1992;
 const JAHR_MAX = 2025;
+const SPLIT = 2008;      // nur noch für «früher / heute» in der Beschriftung oben (JAHR_MIN..SPLIT gegen SPLIT+1..JAHR_MAX)
 
 // ---------- Codes des BFS-Datensatzes (Strassenverkehrsunfälle) und ihre Namen ----------
 // Die Daten liefern Nummern. Die Zuordnung steht hier; die Werte dürfen auch schon als Text kommen.
@@ -30,17 +31,17 @@ const UNFALLTYP_NAMEN = {
 
 // kurz = Beschriftung in der Legende, farbe = Segment im Balken (leicht -> schwer -> tödlich)
 const SCHWERE_NAMEN = {
-    31500: { name: "Unfall mit Leichtverletzten",  kurz: "Leichtverletzte",  farbe: "#e9c46a" },
-    3160:  { name: "Unfall mit Schwerverletzten",  kurz: "Schwerverletzte",  farbe: "#e76f51" },
-    317:   { name: "Unfall mit Getöteten",         kurz: "Getötete",         farbe: "#7a0f1b" },
+    31500: { name: "Unfall mit Leichtverletzten",  kurz: "Leichtverletzte",  farbe: "#f2a813" },
+    3160:  { name: "Unfall mit Schwerverletzten",  kurz: "Schwerverletzte",  farbe: "#e8754f" },
+    317:   { name: "Unfall mit Getöteten",         kurz: "Getötete",         farbe: "#112a2a" },
 };
 const SCHWERE_REIHE = ["31500", "3160", "317"];
 
 // Saison: kommt von transform.php im Feld "season" (April–September = Sommer, Oktober–März = Winter)
 const SAISON_REIHE = ["Sommer", "Winter"];
 const SAISON_NAMEN = {
-    Sommer: { kurz: "Apr–Sep", farbe: "#f28e2b" },
-    Winter: { kurz: "Okt–Mär", farbe: "#4e79a7" },
+    Sommer: { kurz: "Apr–Sep", farbe: "#f2a813" },
+    Winter: { kurz: "Okt–Mär", farbe: "#577f75" },
 };
 
 // Reihenfolge der Geschichte. "code" ist der Code der Strassenart (siehe STRASSEN_NAMEN),
@@ -54,13 +55,15 @@ const PHASEN = [
 
 // Zeitplan als Scrollfortschritt 0..1
 const ZEIT = {
-    phaseStart: [0, 0.32, 0.54, 0.76],               // ab hier gehören Diagramme/Text zur Phase
-    reveal:     [0.17, 0.34, 0.56, 0.78],            // Beschriftung blendet ein
-    hide:       [0.30, 0.52, 0.74, 1.10],            // Beschriftung blendet aus (Perspektivwechsel)
-    pans:       [[0.30, 0.34], [0.52, 0.56], [0.74, 0.78]],   // Kameraflug zum nächsten Auto
-    crash:      [0.27, 0.46, 0.68, 0.90],            // Aufprall je Phase
-    crash4b:    0.93,                                // zweiter Aufprall auf der Autobahn
+    heroFade:   [0.015, 0.065],                    // Titel blendet aus, die Welt rutscht an ihren Platz
+    phaseStart: [0, 0.31, 0.55, 0.78],               // ab hier gehören Diagramme/Text zur Phase (Mitte der Wolken)
+    reveal:     [0.17, 0.35, 0.59, 0.82],            // Beschriftung blendet ein (nach den Wolken)
+    hide:       [0.27, 0.51, 0.74, 1.10],            // Beschriftung blendet aus (Wolken kommen)
+    pans:       [[0.27, 0.35], [0.51, 0.59], [0.74, 0.82]],   // Übergang zur nächsten Strasse: Wolken decken alles zu, Kamera fliegt weiter
+    crash:      [0.23, 0.46, 0.69, 0.925],           // Aufprall je Phase
+    crash4b:    0.96,                                // zweiter Aufprall auf der Autobahn
 };
+const [, P2, P3, P4] = [0, ...ZEIT.pans.map(p => p[1])];   // Scrollpunkte, ab denen das nächste Auto losfährt
 
 // Anteil der Scroll-Länge für die Autofahrt; der Rest gehört dem Tunnel und der grauen Fläche
 // const SCENE_END = 5.88;
@@ -75,11 +78,17 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 // ---------- Daten laden und aufsummieren ----------
 let data = [];
-try {
-    const res = await fetch(URL_DATEN);
-    data = await res.json();
-} catch (err) {
-    console.error("Daten konnten nicht geladen werden:", err);
+for (const quelle of [URL_DATEN, "transform.php"]) {      // erst Server, sonst die PHP-Datei neben dieser Seite
+    try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);   // hängt der Server, geht es nach 8 s weiter
+        const res = await fetch(quelle, { signal: ctrl.signal });
+        clearTimeout(timer);
+        const json = await res.json();
+        if (Array.isArray(json) && json.length) { data = json; break; }
+    } catch (err) {
+        console.warn("Daten nicht erreichbar:", quelle, err);
+    }
 }
 if (!Array.isArray(data)) data = [];
 
@@ -135,8 +144,8 @@ for (const [dim, set] of Object.entries(unbekannt)) {
         `Falls dort kleine Zahlen wie 0, 1, 2 … in anderer Reihenfolge stehen, liefert die PHP-Datei evtl. Positionen statt Codes.`);
 }
 
-const jahreAlt = range(JAHR_MIN);
-const jahreNeu = range(JAHR_MAX);
+const jahreAlt = range(JAHR_MIN, SPLIT);
+const jahreNeu = range(SPLIT + 1, JAHR_MAX);
 const jahreAlle = range(JAHR_MIN, JAHR_MAX);
 const werte = (code, jahre) => jahre.map(j => proStrasse[code]?.[j] ?? 0);
 const summe = a => a.reduce((s, v) => s + v, 0);
@@ -166,9 +175,7 @@ function faktenText(i) {
         `<span style="white-space:nowrap"><i style="display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:.3em;background:${SCHWERE_NAMEN[c].farbe}"></i>` +
         `${esc(SCHWERE_NAMEN[c].kurz)} ${prozent(n / totalSch)}</span>`).join(" &nbsp; ");
 
-    return `Häufigster Unfalltyp: <b>${esc(nameVon(UNFALLTYP_NAMEN, typCode))}</b> (${prozent(typN / totalTyp)})<br>` +
-        `Häufigste Schwere: <b>${esc(nameVon(SCHWERE_NAMEN, schCode))}</b> (${prozent(schN / totalSch)})` +
-        `<span style="display:flex;height:8px;margin:.4rem 0 .25rem;border-radius:4px;overflow:hidden;background:#ddd">${balken}</span>` +
+    return `<span style="display:flex;height:8px;margin:.4rem 0 .25rem;border-radius:4px;overflow:hidden;background:#e6e0d2">${balken}</span>` +
         `<span style="display:block;font-size:.85em">${legende}</span>` +
         `<span style="display:block;margin-top:.35rem">Ø ${fmt(avgA)} Unfälle pro Jahr früher → Ø ${fmt(avgN)} heute${diffText}</span>`;
 }
@@ -228,17 +235,19 @@ function saisonText(i) {
 // ---------- Diagramm links: alle Jahre in einem Verlauf ----------
 function chartBauen(canvasId, jahre) {
     if (typeof Chart === "undefined") return null;
+    Chart.defaults.font.family = "'DM Sans', system-ui, sans-serif";
+    Chart.defaults.color = "#4d5f5a";
     return new Chart(document.getElementById(canvasId), {
         type: "line",
         data: { labels: jahre, datasets: [{
-                data: [], borderColor: "#d62828", backgroundColor: "rgba(214,40,40,.15)",
+                data: [], borderColor: "#e8754f", backgroundColor: "rgba(232,117,79,.16)", borderWidth: 2.5,
                 fill: true, tension: 0.2, pointRadius: 0
             }] },
         options: {
             maintainAspectRatio: false,
             animation: { duration: 500 },
             plugins: { legend: { display: false } },
-            scales: { y: { beginAtZero: true } }
+            scales: { y: { beginAtZero: true, grid: { color: "rgba(17,42,42,.08)" } }, x: { grid: { display: false }, ticks: { maxTicksLimit: 6 } } }
         }
     });
 }
@@ -246,11 +255,10 @@ const chartL = chartBauen("chartLinks", jahreAlle);
 
 // ---------- DOM ----------
 const story = $("#story"), scene = $("#scene"), world = $("#world");
-const hero = $("#hero"), wolken = $("#wolken");
+const hero = $("#hero");
 const caption = $("#caption"), capNum = $("#capNum"), capTitle = $("#capTitle"), capFacts = $("#capFacts");
 const panelL = $("#panelL"), panelR = $("#panelR");
 const sumL = $("#sumL"), seasonBox = $("#seasonText");
-const tunnel = $("#tunnel");
 $("#titleL").textContent = `Entwicklung · ${JAHR_MIN}–${JAHR_MAX}`;
 $("#titleR").textContent = "Sommer und Winter";
 
@@ -272,8 +280,8 @@ const carSVG = body => `<svg viewBox="0 0 60 110" width="60" height="110">
   <path d="M16 72 H44 L46 84 Q30 90 14 84 Z" fill="#9ad1f5"/>
   <rect x="13" y="6" width="9" height="5" rx="2" fill="#ffe08a"/>
   <rect x="38" y="6" width="9" height="5" rx="2" fill="#ffe08a"/>
-  <rect x="13" y="99" width="9" height="4" rx="2" fill="#b3202a"/>
-  <rect x="38" y="99" width="9" height="4" rx="2" fill="#b3202a"/>
+  <rect x="13" y="99" width="9" height="4" rx="2" fill="#e8754f"/>
+  <rect x="38" y="99" width="9" height="4" rx="2" fill="#e8754f"/>
 </svg>`;
 
 const truckSVG = `<svg viewBox="0 0 60 170" width="60" height="170">
@@ -281,15 +289,14 @@ const truckSVG = `<svg viewBox="0 0 60 170" width="60" height="170">
   <rect x="53" y="14" width="6" height="20" rx="2" fill="#111"/>
   <rect x="1" y="128" width="6" height="30" rx="2" fill="#111"/>
   <rect x="53" y="128" width="6" height="30" rx="2" fill="#111"/>
-  <rect x="4" y="52" width="52" height="114" rx="4" fill="#e9ecef" stroke="#adb5bd" stroke-width="2"/>
+  <rect x="4" y="52" width="52" height="114" rx="4" fill="#fffaf0" stroke="#9bb5ab" stroke-width="2"/>
   <path d="M10 62 H50 M10 82 H50 M10 102 H50 M10 122 H50 M10 142 H50" stroke="#ced4da" stroke-width="2"/>
-  <rect x="7" y="4" width="46" height="44" rx="10" fill="#264653"/>
+  <rect x="7" y="4" width="46" height="44" rx="10" fill="#112a2a"/>
   <path d="M12 12 Q30 7 48 12 L46 24 H14 Z" fill="#9ad1f5"/>
-  <rect x="11" y="162" width="10" height="4" rx="2" fill="#b3202a"/>
-  <rect x="39" y="162" width="10" height="4" rx="2" fill="#b3202a"/>
+  <rect x="11" y="162" width="10" height="4" rx="2" fill="#e8754f"/>
+  <rect x="39" y="162" width="10" height="4" rx="2" fill="#e8754f"/>
 </svg>`;
 
-//const tunnel =
 
 function starPath(R, r, n) {
     let d = "";
@@ -300,7 +307,7 @@ function starPath(R, r, n) {
     return d + "Z";
 }
 const boomSVG = `<svg viewBox="0 0 150 150" width="150" height="150">
-  <path d="${starPath(72, 38, 10)}" fill="#ffb703" stroke="#e63946" stroke-width="5" stroke-linejoin="round"/>
+  <path d="${starPath(72, 38, 10)}" fill="#f2a813" stroke="#e8754f" stroke-width="5" stroke-linejoin="round"/>
   <path d="${starPath(44, 24, 10)}" fill="#fff3b0"/>
 </svg>`;
 
@@ -329,6 +336,7 @@ function arc(p0, p1, mx, my, rad, th0, th1, rotOffset, n = 5) {
 }
 
 // ---------- Welt und Zeitplan aufbauen (auch bei Resize) ----------
+let startVersatz = 0;      // Welt startet um diese Pixel nach unten verschoben (Platz für den Titel)
 let W = 0, H = 0, tl = null, phaseIdx = -1, lastP = 0;
 
 function layout() {
@@ -346,14 +354,12 @@ function layout() {
     const [r0, r1, r2, r3] = road;
     world.style.height = 6.4 * H + "px";
 
-    // Tunnel am Anfang: CSS bekommt Strassenbreite und Strassenanfang
-    world.style.setProperty("--rw", r0.w + "px");
-    world.style.setProperty("--road-top", r0.top + "px");
-
     // ----- Phase 1: Parkplatz, Haus, Abbiegen -----
     const roadLeft = cx - r0.w / 2, roadRight = cx + r0.w / 2;
     const lane1 = cx - r0.w / 4;                       // Rechtsverkehr, Fahrt nach unten = linke Bildhälfte
     const lotTop = 0.50 * H;
+    // So weit nach unten schieben, wie der Parkplatz noch komplett im Bild bleibt (schmale Bildschirme: Titel steht oben)
+    startVersatz = W >= 900 ? Math.max(0.04 * H, Math.min(0.30 * H, H - lotTop - 275 - 28)) : 0.30 * H;
     const lotRight = roadLeft - 14;
     const lotW = Math.max(70, Math.min(W * 0.34, 420, lotRight - 8));
     const lotLeft = lotRight - lotW;
@@ -385,7 +391,7 @@ function layout() {
     // Bäume (feste Zufallszahlen, damit sie bei Resize gleich bleiben)
     let seed = 7;
     const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
-    for (let y = 40; y < 5.45 * H; y += 60 + rnd() * 40) {
+    for (let y = 40; y < 5.15 * H; y += 60 + rnd() * 40) {
         for (const side of [-1, 1]) {
             if (rnd() < 0.25) continue;
             const rd = road.find(r => y >= r.top && y < r.bottom) ?? r0;
@@ -395,18 +401,21 @@ function layout() {
             const off = half + 30 + rnd() * maxOff * 0.9;
             const size = 26 + rnd() * 30;
             const x = cx + side * off;
-            if (y < 1.05 * H) continue;                // Parkplatz/Haus freihalten
+            if (y < 1.05 * H) continue;                                 // Tunnel, Parkplatz und Haus freihalten
             if (side > 0 && Math.abs(y - yo) < 80) continue;            // Einfahrt freihalten
             html += `<div class="tree" style="left:${(x - size / 2).toFixed(0)}px;top:${(y - size / 2).toFixed(0)}px;width:${size.toFixed(0)}px;height:${size.toFixed(0)}px"></div>`;
         }
     }
 
-    // Tunnel am Ende der Autobahn: Hügel mit Portal, die Strasse verschwindet darunter
-    const tunnelY = 5.55 * H;
-    html += `<div class="hill" style="left:${(-W * 0.05).toFixed(0)}px;top:${tunnelY}px;width:${(W * 1.1).toFixed(0)}px;height:${(1.2 * H).toFixed(0)}px"></div>`;
-    html += `<div class="portal" style="left:${(cx - r3.w / 2 - 26).toFixed(0)}px;top:${tunnelY - 6}px;width:${(r3.w + 52).toFixed(0)}px;height:76px">` +
-        `<div class="hole"></div><div class="tsign"></div></div>`;
-    tunnel.style.setProperty("--rw", r3.w.toFixed(0) + "px");
+    // Wolkenbänke über den Strassenwechseln: Position und Breite für das CSS
+    [r1, r2, r3].forEach((r, i) => {
+        world.style.setProperty(`--seam${i + 1}-y`, r.top.toFixed(0) + "px");
+        world.style.setProperty(`--seam${i + 1}-w`, r.w.toFixed(0) + "px");
+    });
+    world.style.setProperty("--bank-h", (0.24 * H).toFixed(0) + "px");
+    // Strassenbreite und Position für das CSS
+    world.style.setProperty("--rw", r0.w.toFixed(0) + "px");
+    world.style.setProperty("--road-top", r0.top.toFixed(0) + "px");
     staticsLayer.innerHTML = html;
 
 
@@ -416,13 +425,13 @@ function layout() {
 
     // Dekoration: geparkte Autos
     const bays = Math.floor(lotW / 70);
-    for (const [i, col] of [[2, "#adb5bd"], [4, "#457b9d"]]) {
+    for (const [i, col] of [[2, "#d9c9b5"], [4, "#9bb5ab"]]) {
         if (i < bays) add("car", col, [K(0, lotLeft + 35 + 70 * i, yP, 180)]);
     }
 
     // Auto 1 (Nebenstrasse): Parkplatz -> Linkskurve -> Ausfahrt -> Rechtsabbiegen -> Unfall
     const t1 = ZEIT.crash[0];
-    const hero1 = add("car", "#d62828", [
+    const hero1 = add("car", "#e8754f", [
         K(0, xLot, yP, 180),
         K(0.08, xLot, yP, 180),
         ...arc(0.105, 0.13, xLot + rad, aY0, rad, 180, 90, 0),
@@ -432,9 +441,9 @@ function layout() {
     ]);
     // Gegner 1: biegt aus der Seiteneinfahrt ein (Seitenaufprall)
     const xw = roadRight + 120;
-    add("car", "#2b6cb0", [
+    add("car", "#577f75", [
         K(0, xw, yo, 270),
-        K(0.19, xw, yo, 270),
+        K(0.17, xw, yo, 270),
         K(t1, lane1 + 6, yo, 270),
         K(t1 + 0.015, lane1 - 14, yo + 8, 282),
     ]);
@@ -442,36 +451,36 @@ function layout() {
     // Auto 2 (Hauptstrasse): Frontalunfall mit Gegenverkehr
     const t2 = ZEIT.crash[1];
     const lane2 = cx - r1.w / 4, east2 = cx + r1.w / 4;
-    const y2s = 2 * H + 0.20 * H, yc2 = 2 * H + 0.55 * H;
-    const hero2 = add("car", "#2a9d8f", [
+    const y2s = 2 * H + 0.26 * H, yc2 = 2 * H + 0.48 * H;     // Autos bleiben mind. 0,26 H von den Wolken über den Strassenwechseln entfernt
+    const hero2 = add("car", "#f2a813", [
         K(0, lane2, y2s, 180),
-        K(0.34, lane2, y2s, 180),
+        K(P2, lane2, y2s, 180),
         K(t2, lane2, yc2, 180),
         K(t2 + 0.02, lane2 + 16, yc2 + 12, 160),
     ]);
-    const opp2s = Math.min(3 * H - 70, yc2 + 0.30 * H + 100);
-    add("car", "#e9c46a", [
+    const opp2s = 2 * H + 0.74 * H;
+    add("car", "#fffaf0", [
         K(0, east2, opp2s, 0),
-        K(0.34, east2, opp2s, 0),
-        K(t2 - 0.03, east2, yc2 + 170, 0),
-        K(t2, lane2 + 8, yc2 + 100, -8),
-        K(t2 + 0.02, lane2 + 20, yc2 + 112, 14),
+        K(P2, east2, opp2s, 0),
+        K(t2 - 0.03, east2, yc2 + 130, 0),
+        K(t2, lane2 + 8, yc2 + 90, -8),
+        K(t2 + 0.02, lane2 + 20, yc2 + 102, 14),
     ]);
 
     // Auto 3 (Autostrasse): Auffahrunfall
     const t3 = ZEIT.crash[2];
     const lane3 = cx - r2.w / 4;
-    const y3s = 3 * H + 0.20 * H, yc3 = 3 * H + 0.58 * H;
+    const y3s = 3 * H + 0.26 * H, yc3 = 3 * H + 0.58 * H;
     const ease = [0, 0.109, 0.33, 0.63, 1];
-    const hero3 = add("car", "#f4a261", [
+    const hero3 = add("car", "#e8754f", [
         K(0, lane3, y3s, 180),
-        K(0.56, lane3, y3s, 180),
-        ...[1, 2, 3, 4].map(i => K(0.56 + (t3 - 0.56) * i / 4, lane3, y3s + ease[i] * (yc3 - y3s), 180)),
+        K(P3, lane3, y3s, 180),
+        ...[1, 2, 3, 4].map(i => K(P3 + (t3 - P3) * i / 4, lane3, y3s + ease[i] * (yc3 - y3s), 180)),
         K(t3 + 0.02, lane3 - 8, yc3 + 8, 170),
     ]);
-    add("car", "#8d99ae", [
+    add("car", "#d9c9b5", [
         K(0, lane3, 3 * H + 0.45 * H, 180),
-        K(0.56, lane3, 3 * H + 0.45 * H, 180),
+        K(P3, lane3, 3 * H + 0.45 * H, 180),
         K(t3 - 0.02, lane3, yc3 + 92, 180),
         K(t3, lane3, yc3 + 96, 180),
         K(t3 + 0.02, lane3 + 4, yc3 + 108, 183),
@@ -482,21 +491,21 @@ function layout() {
     const outer = cx - r3.w * 0.375;
     const y5s = 4 * H + 0.28 * H, y4s = y5s + 190, yc4 = 4 * H + 0.85 * H;
     const yT = yc4 + 126, yTs = y4s + 250;
-    const hero4 = add("car", "#7b2cbf", [
+    const hero4 = add("car", "#577f75", [
         K(0, outer, y4s, 180),
-        K(0.78, outer, y4s, 180),
-        ...[1, 2, 3, 4].map(i => K(0.78 + (t4 - 0.78) * i / 4, outer, y4s + ease[i] * (yc4 - y4s), 180)),
+        K(P4, outer, y4s, 180),
+        ...[1, 2, 3, 4].map(i => K(P4 + (t4 - P4) * i / 4, outer, y4s + ease[i] * (yc4 - y4s), 180)),
         K(t4b, outer, yc4 + 10, 183),
         K(t4b + 0.015, outer + 6, yc4 + 22, 190),
     ]);
-    add("car", "#1d3557", [
+    add("car", "#f2a813", [
         K(0, outer, y5s, 180),
-        K(0.78, outer, y5s, 180),
-        ...[1, 2, 3, 4].map(i => K(0.78 + (t4b - 0.78) * i / 4, outer, y5s + ease[i] * (yc4 - 86 - y5s), 180)),
+        K(P4, outer, y5s, 180),
+        ...[1, 2, 3, 4].map(i => K(P4 + (t4b - P4) * i / 4, outer, y5s + ease[i] * (yc4 - 86 - y5s), 180)),
     ]);
     add("truck", "", [
         K(0, outer, yTs, 180),
-        K(0.78, outer, yTs, 180),
+        K(P4, outer, yTs, 180),
         K(t4, outer, yT, 180),
         K(t4b, outer, yT + 14, 180),
     ]);
@@ -535,8 +544,6 @@ function layout() {
         secTop: [0, 2 * H, 3 * H, 4 * H],
         camMax: 4.6 * H,
         booms,
-        portalY: tunnelY,                 // Vorderkante des Tunnelportals
-        tunnelCam: tunnelY - 0.55 * H,    // Kameraposition vor dem Portal
     };
 }
 
@@ -556,12 +563,12 @@ function camera(p) {
         if (p >= a && p <= b) {
             const u = sstep((p - a) / (b - a));
             const from = camFollow(k, a), to = camFollow(k + 1, b);
-            return { y: from + (to - from) * u, pan: Math.sin(Math.PI * (p - a) / (b - a)) };
+            return { y: from + (to - from) * u };
         }
     }
     let k = 0;
     for (let i = 1; i < PHASEN.length; i++) if (p > ZEIT.pans[i - 1][1]) k = i;
-    return { y: camFollow(k, p), pan: 0 };
+    return { y: camFollow(k, p) };
 }
 
 // ---------- Phase wechseln (Diagramme + Text) ----------
@@ -612,11 +619,11 @@ function render(p) {
     }
     const cam = camera(p);
     const dx = Math.sin(p * 5200) * amp, dy = Math.cos(p * 6100) * amp;
-    world.style.transform = `translate3d(${dx.toFixed(1)}px, ${(-cam.y + dy).toFixed(1)}px, 0)`;
-    wolken.style.opacity = (cam.pan * 0.9).toFixed(3);
+    const versatz = startVersatz * (1 - sstep((p - ZEIT.heroFade[0]) / (ZEIT.heroFade[1] - ZEIT.heroFade[0])));
+    world.style.transform = `translate3d(${dx.toFixed(1)}px, ${(-cam.y + dy + versatz).toFixed(1)}px, 0)`;
 
     // Landingpage-Titel
-    const h = 1 - sstep((p - 0.12) / 0.06);
+    const h = 1 - sstep((p - ZEIT.heroFade[0]) / (ZEIT.heroFade[1] - ZEIT.heroFade[0]));
     hero.style.opacity = h.toFixed(3);
     hero.style.visibility = h <= 0.001 ? "hidden" : "visible";
 
@@ -655,3 +662,66 @@ layout();
 render(progress());
 window.addEventListener("scroll", onScroll, { passive: true });
 window.addEventListener("resize", onResize);
+
+
+// ---------- Filter: Anzahl Unfälle nach Auswahl ----------
+// Die Auswahlfelder werden aus den Daten gefüllt, gefiltert wird auf den Texten aus transform.php.
+(function filterBauen() {
+    const felder = {
+        year:         $("#fJahr"),
+        season:       $("#fSaison"),
+        roadType:     $("#fStrasse"),
+        accidentType: $("#fTyp"),
+        severity:     $("#fSchwere"),
+    };
+    const zahl = $("#fZahl"), sub = $("#fSub"), balken = $("#fBar"), reset = $("#fReset");
+    if (!zahl || Object.values(felder).some(f => !f)) return;
+
+    const nZahl = e => Number(e.accidents) || 0;
+    const gesamt = summe(data.map(nZahl));
+    const summen = key => {
+        const m = {};
+        for (const e of data) m[e[key]] = (m[e[key]] || 0) + nZahl(e);
+        return m;
+    };
+    const nachMenge = key => Object.entries(summen(key)).sort((a, b) => b[1] - a[1]).map(([w]) => w);
+    const fest = (key, reihe) => {
+        const alle = Object.keys(summen(key));
+        const pos = w => { const i = reihe.findIndex(r => r.toLowerCase() === String(w).toLowerCase()); return i < 0 ? 99 : i; };
+        return alle.sort((a, b) => pos(a) - pos(b));
+    };
+    const fuellen = (el, werte, alle) => {
+        el.innerHTML = `<option value="">${alle}</option>` + werte.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join("");
+    };
+    fuellen(felder.year, Object.keys(summen("year")).sort((a, b) => b - a), "Alle Jahre");
+    fuellen(felder.season, SAISON_REIHE, "Ganzes Jahr");
+    fuellen(felder.roadType, fest("roadType", ["Nebenstrasse", "Hauptstrasse", "Autostrasse", "Autobahn", "Autobahnnebenanlage"]), "Alle Strassen");
+    fuellen(felder.accidentType, nachMenge("accidentType"), "Alle Unfallarten");
+    fuellen(felder.severity, fest("severity", SCHWERE_REIHE.map(c => SCHWERE_NAMEN[c].name)), "Alle Schweregrade");
+
+    let angezeigt = 0, anim = 0;
+    function zeigen(ziel) {
+        cancelAnimationFrame(anim);
+        const start = angezeigt, t0 = performance.now();
+        const schritt = t => {
+            const u = sstep((t - t0) / 450);
+            angezeigt = start + (ziel - start) * u;
+            zahl.textContent = fmt(angezeigt);
+            if (u < 1) anim = requestAnimationFrame(schritt);
+        };
+        anim = requestAnimationFrame(schritt);
+    }
+
+    function aktualisieren() {
+        const wahl = Object.entries(felder).map(([k, el]) => [k, el.value]).filter(([, v]) => v);
+        const n = summe(data.filter(e => wahl.every(([k, v]) => String(e[k]) === v)).map(nZahl));
+        zeigen(n);
+        const anteil = gesamt ? n / gesamt : 0;
+        balken.style.width = Math.max(anteil * 100, n > 0 ? 1 : 0).toFixed(2) + "%";
+        sub.textContent = (wahl.length ? "für " + wahl.map(([, v]) => v).join(" · ") : "für alle Unfälle") +
+            ` – ${prozent(anteil)} aller erfassten Unfälle`;
+    }
+    for (const el of Object.values(felder)) el.addEventListener("change", aktualisieren);
+    reset.addEventListener("click", () => { for (const el of Object.values(felder)) el.value = ""; aktualisieren(); });
+    aktualisieren();
+})();

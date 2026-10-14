@@ -3,49 +3,76 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Unfälle auf Schweizer Strassen</title>
-    <link rel="stylesheet" href="styles.css">
+    <title>Strassenlage – Unfälle auf Schweizer Strassen</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=20261028">
 </head>
 <body>
+
+<!-- Navigation -->
+<nav class="topnav">
+    <a class="brand" href="#story"><span class="logo">SL</span><span class="brand-name">Strassenlage</span></a>
+    <div class="links">
+        <a href="#story">Die Fahrt</a>
+        <a href="#filter">Filter</a>
+        <a href="#daten">Daten</a>
+        <a href="#projekt">Projekt</a>
+    </div>
+</nav>
 
 <section id="story">
     <div class="stage">
         <div class="scene" id="scene">
 
-            <!-- Die ganze Welt (Strassen, Parkplatz, Haus, Autos) wird per JS gebaut -->
+            <!-- Die ganze Welt (Strassen, Parkplatz, Haus, Autos) wird per JS gebaut.
+                 Der Tunnel am Anfang steht hier im HTML, sein Aussehen im CSS. -->
             <div class="world" id="world">
-
-                <!-- Tunnel am Anfang der Strasse (Fels + Portal), Strasse kommt aus der Öffnung -->
-                <div class="start-rock"></div>
-                <div class="start-portal">
-                    <div class="sp-roof"></div>
-                    <div class="sp-pillar l"></div>
-                    <div class="sp-pillar r"></div>
-                    <div class="sp-wing l"></div>
-                    <div class="sp-wing r"></div>
-                    <div class="sp-hole"><i></i></div>
+                <!-- Wolkenbänke über den drei Strassenwechseln: liegen fest auf der Naht, zwei Schichten (.back = hintere, grauere Reihe).
+                     Aussehen im CSS, das JS setzt nur Position (--seamN-y/-w). -->
+                <div class="cloudbank b1" aria-hidden="true">
+                    <i class="cloud back" style="--w:50;--x:-4;--y:44%"></i>
+                    <i class="cloud back" style="--w:52;--x:36;--y:48%"></i>
+                    <i class="cloud back" style="--w:50;--x:76;--y:42%"></i>
+                    <i class="cloud" style="--w:46;--x:-9;--y:36%"></i>
+                    <i class="cloud" style="--w:50;--x:31;--y:30%"></i>
+                    <i class="cloud" style="--w:46;--x:71;--y:38%"></i>
+                </div>
+                <div class="cloudbank b2" aria-hidden="true">
+                    <i class="cloud back" style="--w:50;--x:-5;--y:46%"></i>
+                    <i class="cloud back" style="--w:51;--x:37;--y:42%"></i>
+                    <i class="cloud back" style="--w:50;--x:77;--y:47%"></i>
+                    <i class="cloud" style="--w:47;--x:-10;--y:32%"></i>
+                    <i class="cloud" style="--w:48;--x:31;--y:38%"></i>
+                    <i class="cloud" style="--w:47;--x:72;--y:30%"></i>
+                </div>
+                <div class="cloudbank b3" aria-hidden="true">
+                    <i class="cloud back" style="--w:49;--x:-4;--y:44%"></i>
+                    <i class="cloud back" style="--w:53;--x:35;--y:48%"></i>
+                    <i class="cloud back" style="--w:48;--x:77;--y:45%"></i>
+                    <i class="cloud" style="--w:46;--x:-9;--y:38%"></i>
+                    <i class="cloud" style="--w:50;--x:31;--y:31%"></i>
+                    <i class="cloud" style="--w:45;--x:72;--y:36%"></i>
                 </div>
 
-            </div>
-
-            <!-- Tunnel beim Perspektivwechsel -->
-            <div class="wolken" id="wolken"></div>
-
-            <!-- Tunnel am Ende: Übergang zur grauen Fläche (Footer) -->
-            <div class="tunnel" id="tunnel">
-                <div class="t-road"></div>
-                <div class="t-walls"></div>
-                <div class="t-glow"></div>
-                <div class="t-exit"></div>
+                <!-- Tunnel am Anfang: die Strasse kommt aus dem Portal -->
+                <div class="start-rock"></div>
+                <div class="tunnel-portal start">
+                    <div class="sp-inner"></div>
+                    <div class="sp-road"></div>
+                    <div class="sp-wall l"></div>
+                    <div class="sp-wall r"></div>
+                    <div class="sp-roof"></div>
+                </div>
             </div>
 
             <!-- Landingpage-Titel -->
             <header class="hero" id="hero">
-                <p class="kicker">Datenreise 1992–2025</p>
-                <h1>Unfälle auf Schweizer Strassen</h1>
-                <p class="sub">Eine Fahrt von der Nebenstrasse bis auf die Autobahn</p>
-                <p class="hint">↓ Scrollen</p>
-
+                <p class="kicker">Ein Weg durch die Unfallstatistik</p>
+                <h1>Jede Zahl<br>hat eine <em>Strecke.</em></h1>
+                <p class="sub">Wir folgen den Daten und zeigen, wo, wann und warum Unfälle auf Schweizer Strassen passieren.</p>
+                <p class="hint"><span>↓</span> Reise beginnen</p>
             </header>
 
             <!-- Beschriftung der aktuellen Strassenart -->
@@ -62,7 +89,7 @@
                 <p class="sum" id="sumL"></p>
             </aside>
 
-            <!-- Rechts: Textfeld mit Sommer/Winter und weiteren Details (wird per JS gefüllt) -->
+            <!-- Rechts: Sommer/Winter und weitere Details (wird per JS gefüllt) -->
             <aside class="panel right" id="panelR">
                 <h3 id="titleR"></h3>
                 <div class="season" id="seasonText"></div>
@@ -72,18 +99,45 @@
     </div>
 </section>
 
-<!-- Graue Fläche nach dem Tunnel: Platz für weitere Infos -->
+<!-- Filter: Anzahl Unfälle nach Auswahl -->
+<section class="filter" id="filter">
+    <div class="filter-inner">
+        <p class="eyebrow"><span class="ring">04</span> Deine Perspektive</p>
+
+        <div class="filter-head">
+            <h2>Welche Strecke <em>möchtest du sehen?</em></h2>
+            <p>Wähle Jahr, Saison, Strassenart, Unfallart und Unfallschwere. Die Zahl der Unfälle passt sich direkt an.</p>
+        </div>
+
+        <div class="filter-grid">
+            <label class="f-cell"><span>Jahr</span><select id="fJahr"></select></label>
+            <label class="f-cell"><span>Saison</span><select id="fSaison"></select></label>
+            <label class="f-cell"><span>Strassenart</span><select id="fStrasse"></select></label>
+            <label class="f-cell"><span>Unfallart</span><select id="fTyp"></select></label>
+            <label class="f-cell"><span>Unfallschwere</span><select id="fSchwere"></select></label>
+            <div class="f-cell f-reset"><button type="button" id="fReset">Auswahl zurücksetzen</button></div>
+
+            <div class="f-result" aria-live="polite">
+                <span class="lbl">Erfasste Unfälle</span>
+                <strong id="fZahl">0</strong>
+                <span class="sub" id="fSub"></span>
+                <div class="f-bar"><i id="fBar"></i></div>
+            </div>
+        </div>
+    </div>
+</section>
+
 <footer class="footer" id="footer">
     <div class="footer-inner">
-        <h2>Mehr zur Geschichte</h2>
+        <h2>Mehr zur <em>Geschichte.</em></h2>
 
         <div class="footer-grid">
-            <section>
+            <section id="projekt">
                 <h3>Über das Projekt</h3>
-                <p>Eine Scroll-Geschichte über Strassenverkehrsunfälle: vom Parkplatz über die Nebenstrasse bis auf die Autobahn. Links siehst du jeweils die Entwicklung über alle Jahre, rechts die Aufteilung auf Sommer und Winter.</p>
+                <p>Eine Scroll-Geschichte über Strassenverkehrsunfälle: von der Nebenstrasse bis auf die Autobahn. Links siehst du jeweils die Entwicklung über alle Jahre, rechts die Aufteilung auf Sommer und Winter.</p>
             </section>
 
-            <section>
+            <section id="daten">
                 <h3>Daten</h3>
                 <p>Die Daten werden mit <code>transform.php</code> nach Jahr, Saison (Sommer/Winter), Strassenart, Unfalltyp und Unfallschwere zusammengefasst.</p>
                 <p class="todo">Quelle: hier Datenquelle und Link eintragen.</p>
@@ -103,6 +157,6 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="script.js" type="module"></script>
+<script src="script.js?v=20261028" type="module"></script>
 </body>
 </html>
