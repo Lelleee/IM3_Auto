@@ -1,5 +1,36 @@
 /* =====================================================================
-   Strassenlage – Farben und Schriften (Figma)
+   Strassenlage – Stylesheet
+
+   Aufbau
+     1.  Farben, Schriften, Masse
+     2.  Grundlagen
+     3.  Navigation
+     4.  Scroll-Bühne und Welt
+     5.  Tunnel am Anfang
+     6.  Strassen
+     7.  Parkplatz, Haus, Bäume
+     8.  Fahrzeuge und Aufprall
+     9.  Wolkenbänke
+     10. Titel (Landingpage)
+     11. Beschriftung oben
+     12. Seitenfelder links/rechts
+     13. Balken und Farbpunkte
+     14. Filter
+     15. Footer
+     16. Kleine und niedrige Bildschirme
+
+   Variablen, die script.js setzt (nur Zahlen, das Aussehen steht hier):
+     #world      --welt-h, --kamera-x/-y, --rw, --road-top, --bank-h, --seamN-y/-w
+     Weltteile   --x, --y, --w, --h        (Position und Grösse in px)
+     .veh        --x, --y, --rot           (Mittelpunkt und Drehung)
+     .boom       --x, --y, --s, --rot, --sichtbar
+     Overlays    --sichtbar (0..1), .caption zusätzlich --fakten-sichtbar
+     Balken      --anteil (Breite in %)
+   ===================================================================== */
+
+
+/* =====================================================================
+   1. Farben, Schriften, Masse (Figma)
    ===================================================================== */
 :root {
     --cream: #f4efe3;
@@ -17,19 +48,32 @@
     --serif: "DM Serif Display", Georgia, "Times New Roman", serif;
     --sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
     --nav-h: 64px;
+
+    /* Diagramm links: Chart.js zeichnet auf ein canvas und liest diese Werte per JS */
+    --chart-text: var(--muted);
+    --chart-line: var(--coral);
+    --chart-fill: rgba(232,117,79,.16);
+    --chart-grid: rgba(17,42,42,.08);
 }
 
+
+/* =====================================================================
+   2. Grundlagen
+   ===================================================================== */
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 
 body {
     margin: 0;
-    font-family: var(--sans);
+    font-family: var(--sans), sans-serif;
     color: var(--ink);
     background: var(--cream);
 }
 
-/* ---------- Navigation ---------- */
+
+/* =====================================================================
+   3. Navigation
+   ===================================================================== */
 .topnav {
     position: fixed;
     top: 0; left: 0; right: 0;
@@ -57,15 +101,20 @@ body {
 .links a { color: var(--ink); text-decoration: none; font-size: .95rem; }
 .links a:hover { color: var(--coral); }
 
-/* ---------- Scroll-Bühne ---------- */
+
+/* =====================================================================
+   4. Scroll-Bühne und Welt
+   ===================================================================== */
 #story { position: relative; height: 1450vh; background: var(--cream); }   /* bestimmt die Scroll-Länge */
 
 .stage {
     position: sticky;
     top: 0;
     height: 100vh;
-    height: 100dvh;
     overflow: hidden;
+}
+@supports (height: 100dvh) {
+    .stage { height: 100dvh; }   /* mobile Browser: Höhe ohne ein- und ausfahrende Adressleiste */
 }
 
 .scene {
@@ -75,26 +124,41 @@ body {
     background: var(--cream);
 }
 
-/* ---------- Welt ---------- */
+/* Die Welt ist ein langes Bild, das die Kamera nach oben schiebt */
 .world {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
+    /* Startwerte; script.js überschreibt sie, sobald die Welt aufgebaut ist */
+    --welt-h: auto;
+    --kamera-x: 0px;
+    --kamera-y: 0px;
+    --rw: 190px;
+    --road-top: 320px;
+    --bank-h: 240px;
+    --seam1-y: 0px; --seam1-w: 0px;
+    --seam2-y: 0px; --seam2-w: 0px;
+    --seam3-y: 0px; --seam3-w: 0px;
+    height: var(--welt-h);
+    transform: translate3d(var(--kamera-x), var(--kamera-y), 0);
     will-change: transform;
     background-color: var(--grass);
     background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 60px, rgba(17,42,42,.025) 60px 120px);
 }
 .layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
-/* ---------- Tunnel am Anfang (--rw und --road-top setzt das JS auf #world) ---------- */
+
+/* =====================================================================
+   5. Tunnel am Anfang (--rw und --road-top setzt das JS auf #world)
+   ===================================================================== */
 /* Heller Bereich oben: Hintergrund für den Titel, die Strasse beginnt an seiner Unterkante */
 .start-rock {
     position: absolute;
     left: 0;
     top: -80vh;
     width: 100%;
-    height: calc(var(--road-top, 320px) + 80vh);
+    height: calc(var(--road-top) + 80vh);
     z-index: 2;
     pointer-events: none;
     background-color: #ece4d2;
@@ -105,10 +169,10 @@ body {
    --p = Breite des Portals (1,55 x Strassenbreite), alles andere in % davon.
    Die Unterkante des Portals ist genau der Anfang der Strasse. */
 .tunnel-portal {
-    --p: calc(1.55 * var(--rw, 190px));
+    --p: calc(1.55 * var(--rw));
     position: absolute;
     left: 50%;
-    top: calc(var(--road-top, 320px) - .82 * var(--p));
+    top: calc(var(--road-top) - .82 * var(--p));
     width: var(--p);
     height: calc(.82 * var(--p));
     transform: translateX(-50%);
@@ -145,48 +209,68 @@ body {
     background: linear-gradient(var(--sand) 0 78%, #bfae92 78%);
 }
 
-/* ---------- Strassen: Markierungen sind Farbverläufe ---------- */
+
+/* =====================================================================
+   6. Strassen (Markierungen sind Farbverläufe)
+   ===================================================================== */
+/* Startwerte für Position und Grösse der Weltteile; script.js setzt die echten Werte im style-Attribut */
+.road, .asphalt, .lot, .psign, .house, .tree { --x: 0px; --y: 0px; --w: auto; --h: auto; }
+
 .road {
     position: absolute;
     left: 50%;
+    top: var(--y);
+    width: var(--w);
+    height: var(--h);
     transform: translateX(-50%);
     background-color: var(--asphalt);
     box-shadow: 0 0 0 5px #222b2b;
     background-repeat: no-repeat;
 }
 .road.neben {
-    background-image: linear-gradient(#fffaf0 55%, transparent 55%);
+    background-image: linear-gradient(var(--card) 55%, transparent 55%);
     background-size: 4px 80px;
     background-repeat: repeat-y;
     background-position: 50% 0;
 }
 .road.haupt {
-    background-image: linear-gradient(#fffaf0 55%, transparent 55%), linear-gradient(#fffaf0, #fffaf0), linear-gradient(#fffaf0, #fffaf0);
+    background-image: linear-gradient(var(--card) 55%, transparent 55%), linear-gradient(var(--card), var(--card)), linear-gradient(var(--card), var(--card));
     background-size: 4px 90px, 3px 100%, 3px 100%;
     background-repeat: repeat-y, no-repeat, no-repeat;
     background-position: 50% 0, 4% 0, 96% 0;
 }
 .road.auto {
-    background-image: linear-gradient(#fffaf0, #fffaf0), linear-gradient(#fffaf0, #fffaf0), linear-gradient(#fffaf0, #fffaf0), linear-gradient(#fffaf0, #fffaf0);
+    background-image: linear-gradient(var(--card), var(--card)), linear-gradient(var(--card), var(--card)), linear-gradient(var(--card), var(--card)), linear-gradient(var(--card), var(--card));
     background-size: 3px 100%, 3px 100%, 3px 100%, 3px 100%;
     background-repeat: no-repeat;
     background-position: 48.5% 0, 51.5% 0, 4% 0, 96% 0;
 }
 .road.bahn {
     background-image:
-            linear-gradient(#fffaf0 55%, transparent 55%), linear-gradient(#fffaf0 55%, transparent 55%),
-            linear-gradient(#fffaf0, #fffaf0), linear-gradient(#fffaf0, #fffaf0),
-            linear-gradient(#fffaf0, #fffaf0), linear-gradient(#fffaf0, #fffaf0);
+            linear-gradient(var(--card) 55%, transparent 55%), linear-gradient(var(--card) 55%, transparent 55%),
+            linear-gradient(var(--card), var(--card)), linear-gradient(var(--card), var(--card)),
+            linear-gradient(var(--card), var(--card)), linear-gradient(var(--card), var(--card));
     background-size: 4px 100px, 4px 100px, 4px 100%, 4px 100%, 4px 100%, 4px 100%;
     background-repeat: repeat-y, repeat-y, no-repeat, no-repeat, no-repeat, no-repeat;
     background-position: 25% 0, 75% 0, 2% 0, 98% 0, 49.3% 0, 50.7% 0;
 }
 
-.asphalt { position: absolute; background: var(--asphalt); }
+/* Asphaltflächen: Ausfahrt vom Parkplatz und Seiteneinfahrt */
+.asphalt {
+    position: absolute;
+    left: var(--x); top: var(--y);
+    width: var(--w); height: var(--h);
+    background: var(--asphalt);
+}
 
-/* Parkplatz */
+
+/* =====================================================================
+   7. Parkplatz, Haus, Bäume
+   ===================================================================== */
 .lot {
     position: absolute;
+    left: var(--x); top: var(--y);
+    width: var(--w); height: 275px;      /* Höhe auch in script.js (lotH) */
     background-color: #3a4646;
     border-radius: 8px;
     background-image:
@@ -199,9 +283,10 @@ body {
 }
 .psign {
     position: absolute;
+    left: var(--x); top: var(--y);
     width: 30px; height: 30px;
     background: var(--ink); color: var(--cream);
-    font: 700 20px/30px var(--sans);
+    font: 700 20px/30px var(--sans), sans-serif;
     text-align: center;
     border-radius: 5px;
     box-shadow: 0 3px 6px rgba(17,42,42,.35);
@@ -210,6 +295,8 @@ body {
 /* Haus von oben */
 .house {
     position: absolute;
+    left: var(--x); top: var(--y);
+    width: var(--w); height: var(--h);
     border-radius: 8px;
     background-color: var(--coral);
     background-image:
@@ -227,6 +314,7 @@ body {
 }
 .chimney {
     position: absolute;
+    left: 68%; top: 16%;
     z-index: 1;
     width: 24px; height: 24px;
     background: var(--sand);
@@ -236,40 +324,75 @@ body {
 
 .tree {
     position: absolute;
+    left: var(--x); top: var(--y);
+    width: var(--w); height: var(--h);
     border-radius: 50%;
     background: radial-gradient(circle at 35% 35%, #7fa08f, #3f6659);
     box-shadow: 4px 6px 8px rgba(17,42,42,.22);
 }
 
-/* Fahrzeuge und Aufprall */
+
+/* =====================================================================
+   8. Fahrzeuge und Aufprall
+   ===================================================================== */
+/* --x/--y = Mittelpunkt des Fahrzeugs, --rot = Drehung (setzt script.js beim Scrollen) */
 .veh {
     position: absolute;
     left: 0; top: 0;
+    width: 60px; height: 110px;
+    --x: 0px; --y: 0px; --rot: 0deg;     /* Startwerte, script.js setzt sie beim Scrollen */
+    transform: translate3d(var(--x), var(--y), 0) translate(-50%, -50%) rotate(var(--rot));
     will-change: transform;
     filter: drop-shadow(0 4px 5px rgba(17,42,42,.35));
 }
-.veh svg { display: block; }
+.veh.truck { height: 170px; }
+.veh svg, .boom svg { display: block; width: 100%; height: 100%; }
 
+/* Teile der Fahrzeug-Grafik */
+.veh .rad          { fill: #111; }
+.veh .karosserie   { fill: var(--lack); }
+.veh .scheibe      { fill: #9ad1f5; }
+.veh .dach         { fill: rgba(0,0,0,.18); }
+.veh .licht-vorne  { fill: #ffe08a; }
+.veh .licht-hinten { fill: var(--coral); }
+.veh .kabine       { fill: var(--ink); }
+.veh .ladung       { fill: var(--card); stroke: var(--sage); stroke-width: 2px; }
+.veh .rippen       { stroke: #ced4da; stroke-width: 2px; }
+
+/* Lackfarben der Autos */
+.lack-coral { --lack: var(--coral); }
+.lack-amber { --lack: var(--amber); }
+.lack-teal  { --lack: var(--teal); }
+.lack-sand  { --lack: var(--sand); }
+.lack-sage  { --lack: var(--sage); }
+.lack-card  { --lack: var(--card); }
+
+/* Aufprall-Stern: --x/--y fest, --s (Grösse), --rot und --sichtbar beim Scrollen */
 .boom {
     position: absolute;
     left: 0; top: 0;
     width: 150px; height: 150px;
     margin: -75px 0 0 -75px;
+    --x: 0px; --y: 0px; --s: 0; --rot: 0deg; --sichtbar: 0;     /* Startwerte, script.js setzt sie */
+    transform: translate3d(var(--x), var(--y), 0) scale(var(--s)) rotate(var(--rot));
     pointer-events: none;
-    opacity: 0;
+    opacity: var(--sichtbar);
     z-index: 3;
 }
+.boom .stern-aussen { fill: var(--amber); stroke: var(--coral); stroke-width: 5px; stroke-linejoin: round; }
+.boom .stern-innen  { fill: #fff3b0; }
 
-/* ---------- Overlays ---------- */
-/* Wolkenbänke: je eine, fest über jedem Strassenwechsel (Position kommt vom JS) */
+
+/* =====================================================================
+   9. Wolkenbänke: je eine, fest über jedem Strassenwechsel (Position kommt vom JS)
+   ===================================================================== */
 .cloudbank {
     position: absolute;
     left: 50%;
     width: calc(var(--sw) * 1.9);
-    height: var(--bank-h, 240px);
-    top: calc(var(--sy) - var(--bank-h, 240px) / 2);
+    height: var(--bank-h);
+    top: calc(var(--sy) - var(--bank-h) / 2);
     transform: translateX(-50%);
-    visibility: visible !important;              /* immer sichtbar, auch falls eine ältere script.js noch etwas anderes setzt */
     container-type: inline-size;                 /* Wolkengrössen in cqw = Prozent der Breite der Bank */
     z-index: 6;
     pointer-events: none;
@@ -278,13 +401,13 @@ body {
 .cloudbank.b2 { --sy: var(--seam2-y); --sw: var(--seam2-w); }
 .cloudbank.b3 { --sy: var(--seam3-y); --sw: var(--seam3-w); }
 
-.cloud {                                         /* flache Wolke: Rundung + zwei Hügel, Farbe über --c */
+/* Flache Wolke: Rundung + zwei Hügel, Farbe über --c; --w/--x/--y stehen im HTML */
+.cloud {
     position: absolute;
     left: calc(var(--x) * 1cqw);
     top: var(--y);
     width: calc(var(--w) * 1cqw);
     height: calc(var(--w) * .3cqw);
-    transform: none !important;
     background: var(--c, var(--card));
     border-radius: 999px;
     box-shadow: 0 1.4cqw 0 rgba(17,42,42,.08);
@@ -293,10 +416,11 @@ body {
 .cloud::before, .cloud::after { content: ""; position: absolute; background: inherit; border-radius: 50%; }
 .cloud::before { width: 40%; height: 150%; left: 12%; bottom: 35%; }
 .cloud::after  { width: 52%; height: 190%; right: 10%; bottom: 25%; }
-.cloud::before { width: 40%; height: 150%; left: 12%; bottom: 35%; }
-.cloud::after  { width: 52%; height: 190%; right: 10%; bottom: 25%; }
 
 
+/* =====================================================================
+   10. Titel (Landingpage), blendet über --sichtbar aus
+   ===================================================================== */
 .hero {
     position: absolute;
     left: 0; right: 0;
@@ -304,8 +428,11 @@ body {
     z-index: 5;
     padding: clamp(10px, 3vh, 36px) clamp(20px, 5vw, 84px) 0;
     text-align: left;
+    --sichtbar: 1;                       /* Startwert, script.js blendet den Titel beim Scrollen aus */
+    opacity: var(--sichtbar);
     pointer-events: none;
 }
+.hero.ausgeblendet { visibility: hidden; }
 .hero .kicker {
     display: flex; align-items: center; gap: 1rem;
     margin: 0;
@@ -315,7 +442,7 @@ body {
 .hero .kicker::before { content: ""; width: 48px; height: 1px; background: var(--ink); opacity: .6; }
 .hero h1 {
     margin: .25em 0 .2em;
-    font-family: var(--serif);
+    font-family: var(--serif), serif;
     font-weight: 400;
     font-size: clamp(2.4rem, min(7.2vw, 11vh), 6.2rem);
     line-height: 1.02;
@@ -341,6 +468,11 @@ body {
 }
 @keyframes bob { 50% { transform: translateY(8px); } }
 
+
+/* =====================================================================
+   11. Beschriftung oben (Inhalt aus faktenText() in script.js)
+       --sichtbar = ganze Box, --fakten-sichtbar = Zeilen unter dem Titel
+   ===================================================================== */
 .caption {
     position: absolute;
     top: calc(var(--nav-h) + 14px);
@@ -353,14 +485,24 @@ body {
     border-radius: 6px;
     border-left: 4px solid var(--amber);
     box-shadow: 0 10px 30px rgba(17,42,42,.18);
-    opacity: 0;
+    --sichtbar: 0;                       /* Startwerte, script.js blendet beim Scrollen ein */
+    --fakten-sichtbar: 0;
+    opacity: var(--sichtbar);
     pointer-events: none;
 }
 .caption .num { font-size: .72rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--coral); }
-.caption h2 { margin: .1rem 0 .3rem; font-family: var(--serif); font-weight: 400; font-size: 1.7rem; line-height: 1.1; }
-.caption p { margin: 0; font-size: .92rem; line-height: 1.5; color: var(--muted); opacity: 0; }
-.caption b { color: var(--ink); }
+.caption h2 { margin: .1rem 0 .3rem; font-family: var(--serif), serif; font-weight: 400; font-size: 1.7rem; line-height: 1.1; }
+.caption p { margin: 0; font-size: .92rem; line-height: 1.5; color: var(--muted); opacity: var(--fakten-sichtbar); }
+.caption .c-bar { display: flex; height: 8px; margin: .4rem 0 .25rem; border-radius: 4px; overflow: hidden; background: var(--track); }
+.caption .c-legend { display: block; font-size: .85em; }
+.caption .c-legend > span { white-space: nowrap; }
+.caption .c-legend i { display: inline-block; width: .6em; height: .6em; margin-right: .3em; border-radius: 50%; }
+.caption .c-avg { display: block; margin-top: .35rem; }
 
+
+/* =====================================================================
+   12. Seitenfelder: links Diagramm, rechts Sommer/Winter (Inhalt aus saisonText())
+   ===================================================================== */
 .panel {
     position: absolute;
     top: 50%;
@@ -371,11 +513,12 @@ body {
     background: var(--card);
     border-radius: 6px;
     box-shadow: 0 10px 30px rgba(17,42,42,.18);
-    opacity: 0;
+    --sichtbar: 0;                       /* Startwert, script.js blendet beim Scrollen ein */
+    opacity: var(--sichtbar);
     pointer-events: none;
 }
 .panel.left  { left: 2vw; }
-.panel.right { right: 2vw; }
+.panel.right { right: 2vw; width: min(30vw, 400px); }
 .panel h3 {
     margin: 0 0 .6rem;
     padding-bottom: .6rem;
@@ -386,26 +529,43 @@ body {
 .chartbox { position: relative; height: 28vh; }
 .panel .sum { margin: .6rem 0 0; font-size: .85rem; font-weight: 700; color: var(--coral); }
 
-@media (max-width: 820px) {
-    .links { display: none; }
-    .panel { top: auto; bottom: 8px; transform: none; width: calc(50% - 12px); padding: .6rem; }
-    .panel.left  { left: 8px; }
-    .panel.right { right: 8px; }
-    .panel h3 { font-size: .62rem; }
-    .chartbox { height: 17vh; }
-    .panel .sum { font-size: .75rem; }
-    .caption h2 { font-size: 1.3rem; }
-    .caption p { font-size: .8rem; }
-    .hero .hint { display: none; }
-}
+.season { font-size: .82rem; line-height: 1.4; }
+.season .s-head { margin: 0 0 .5rem; font-weight: 700; }
+.season .s-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--track); }
+.season .s-legend { display: flex; justify-content: space-between; gap: .5rem; margin: .3rem 0 .6rem; font-size: .9em; font-weight: 600; }
+.season .s-legend i { display: inline-block; width: .6em; height: .6em; margin-right: .3em; border-radius: 50%; }
+.season table { width: 100%; margin: 0 0 .5rem; border-collapse: collapse; }
+.season th, .season td { padding: .25rem .4rem .25rem 0; text-align: left; vertical-align: top; border-top: 1px solid rgba(17,42,42,.12); }
+.season th { width: 34%; font-weight: 600; color: var(--muted); }
+.season tr:first-child th, .season tr:first-child td { border-top: 0; font-size: .92em; }
+.season .s-line { margin: 0 0 .3rem; }
+.season .s-note { margin: .4rem 0 0; font-size: .78em; color: var(--muted); }
+.season code { padding: 0 .25em; border-radius: 3px; background: rgba(17,42,42,.08); }
 
-/* ---------- Filter ---------- */
+
+/* =====================================================================
+   13. Balken und Farbpunkte (Beschriftung oben und Textfeld rechts)
+       Breite = --anteil vom JS, Farbe = Klasse .farbe-…
+   ===================================================================== */
+.caption .c-bar span, .season .s-bar span { --anteil: 0%; width: var(--anteil); background: var(--farbe); }
+.caption .c-legend i, .season .s-legend i { background: var(--farbe); }
+
+.farbe-leicht { --farbe: var(--amber); }   /* Unfall mit Leichtverletzten */
+.farbe-schwer { --farbe: var(--coral); }   /* Unfall mit Schwerverletzten */
+.farbe-tot    { --farbe: var(--ink); }     /* Unfall mit Getöteten */
+.farbe-sommer { --farbe: var(--amber); }
+.farbe-winter { --farbe: var(--teal); }
+
+
+/* =====================================================================
+   14. Filter
+   ===================================================================== */
 .filter { position: relative; z-index: 5; background: var(--cream); padding: clamp(48px, 8vw, 110px) clamp(20px, 5vw, 84px); }
 .filter-inner { max-width: 1280px; margin: 0 auto; }
 .eyebrow { display: flex; align-items: center; gap: 1rem; margin: 0 0 clamp(2rem, 6vw, 5rem); letter-spacing: .18em; text-transform: uppercase; font-size: .8rem; }
 .eyebrow .ring { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid var(--ink); border-radius: 50%; letter-spacing: .08em; }
 .filter-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem 4rem; flex-wrap: wrap; margin-bottom: clamp(2rem, 5vw, 4rem); }
-.filter-head h2 { margin: 0; max-width: 16ch; font-family: var(--serif); font-weight: 400; font-size: clamp(2.4rem, 6vw, 5.2rem); line-height: 1.02; letter-spacing: -.01em; }
+.filter-head h2 { margin: 0; max-width: 16ch; font-family: var(--serif), serif; font-weight: 400; font-size: clamp(2.4rem, 6vw, 5.2rem); line-height: 1.02; letter-spacing: -.01em; }
 .filter-head h2 em { color: var(--coral); }
 .filter-head p { margin: 0; max-width: 28rem; font-size: 1.05rem; line-height: 1.7; color: var(--muted); }
 
@@ -426,10 +586,10 @@ body {
 
 .f-result { grid-column: 4; grid-row: 1 / span 2; display: flex; flex-direction: column; justify-content: center; padding: 2rem 2.2rem; background: var(--ink); color: var(--cream); }
 .f-result .lbl { font-size: .75rem; letter-spacing: .18em; text-transform: uppercase; color: var(--sage); }
-.f-result strong { margin: 1.2rem 0 .6rem; font-family: var(--serif); font-weight: 400; font-size: clamp(3rem, 6vw, 5.4rem); line-height: 1; color: var(--amber); font-variant-numeric: tabular-nums; }
+.f-result strong { margin: 1.2rem 0 .6rem; font-family: var(--serif), serif; font-weight: 400; font-size: clamp(3rem, 6vw, 5.4rem); line-height: 1; color: var(--amber); font-variant-numeric: tabular-nums; }
 .f-result .sub { min-height: 3em; font-size: .9rem; line-height: 1.5; color: rgba(244,239,227,.75); }
 .f-bar { height: 4px; margin-top: 1rem; background: rgba(244,239,227,.18); }
-.f-bar i { display: block; height: 100%; width: 0; background: var(--amber); transition: width .45s ease; }
+.f-bar i { --anteil: 0%; display: block; height: 100%; width: var(--anteil); background: var(--amber); transition: width .45s ease; }   /* --anteil setzt script.js */
 
 @media (max-width: 980px) {
     .filter-grid { grid-template-columns: repeat(2, 1fr); }
@@ -439,7 +599,10 @@ body {
     .filter-grid { grid-template-columns: 1fr; }
 }
 
-/* ---------- Footer (dunkelgrün wie im Figma) ---------- */
+
+/* =====================================================================
+   15. Footer (dunkelgrün wie im Figma)
+   ===================================================================== */
 .footer {
     position: relative;
     z-index: 5;
@@ -448,7 +611,7 @@ body {
     padding: clamp(48px, 8vw, 110px) clamp(20px, 5vw, 84px) 36px;
 }
 .footer-inner { max-width: 1200px; margin: 0 auto; }
-.footer h2 { margin: 0 0 2rem; font-family: var(--serif); font-weight: 400; font-size: clamp(2.2rem, 5vw, 4.2rem); line-height: 1.05; }
+.footer h2 { margin: 0 0 2rem; font-family: var(--serif), serif; font-weight: 400; font-size: clamp(2.2rem, 5vw, 4.2rem); line-height: 1.05; }
 .footer h2 em { color: var(--coral); }
 .footer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 2rem; padding-top: 2rem; border-top: 1px solid rgba(244,239,227,.2); }
 .footer h3 { margin: 0 0 .6rem; font-size: .75rem; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--amber); }
@@ -459,27 +622,21 @@ body {
 .footer-bottom a { color: var(--cream); text-decoration: none; }
 .footer-bottom a:hover { color: var(--amber); }
 
-/* =========================================
-   TEXTFELD RECHTS: SOMMER / WINTER
-   ========================================= */
 
-.panel.right { width: min(30vw, 400px); }
-
-.season { font-size: .82rem; line-height: 1.4; }
-.season .s-head { margin: 0 0 .5rem; font-weight: 700; }
-.season .s-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--track); }
-.season .s-legend { display: flex; justify-content: space-between; gap: .5rem; margin: .3rem 0 .6rem; font-size: .9em; font-weight: 600; }
-.season .s-legend i { display: inline-block; width: .6em; height: .6em; margin-right: .3em; border-radius: 50%; }
-.season table { width: 100%; margin: 0 0 .5rem; border-collapse: collapse; }
-.season th, .season td { padding: .25rem .4rem .25rem 0; text-align: left; vertical-align: top; border-top: 1px solid rgba(17,42,42,.12); }
-.season th { width: 34%; font-weight: 600; color: var(--muted); }
-.season tr:first-child th, .season tr:first-child td { border-top: 0; font-size: .92em; }
-.season .s-line { margin: 0 0 .3rem; }
-.season .s-note { margin: .4rem 0 0; font-size: .78em; color: var(--muted); }
-.season code { padding: 0 .25em; border-radius: 3px; background: rgba(17,42,42,.08); }
-
+/* =====================================================================
+   16. Kleine und niedrige Bildschirme
+   ===================================================================== */
 @media (max-width: 820px) {
-    .panel.right { width: calc(50% - 12px); }
+    .links { display: none; }
+    .panel { top: auto; bottom: 8px; transform: none; width: calc(50% - 12px); padding: .6rem; }
+    .panel.left  { left: 8px; }
+    .panel.right { right: 8px; width: calc(50% - 12px); }
+    .panel h3 { font-size: .62rem; }
+    .chartbox { height: 17vh; }
+    .panel .sum { font-size: .75rem; }
+    .caption h2 { font-size: 1.3rem; }
+    .caption p { font-size: .8rem; }
+    .hero .hint { display: none; }
     .season { font-size: .72rem; }
     .season .s-more { display: none; }
 }
