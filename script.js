@@ -22,7 +22,7 @@
 // =====================================================================
 // 1. Einstellungen und Codetabellen
 // =====================================================================
-const URL_DATEN = "unload.php?crashes=true";
+const URL_DATEN = "etl/unload.php?crashes=true";
 const JAHR_MIN = 1992;
 const JAHR_MAX = 2025;
 const SPLIT = 2008;      // für «früher / heute» in der Beschriftung (JAHR_MIN bis SPLIT gegen SPLIT + 1 bis JAHR_MAX)
