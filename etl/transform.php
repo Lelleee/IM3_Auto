@@ -1,68 +1,69 @@
 <?php
+/**
+ * TRANSFORM: Die BFS-Würfel werden zu Zeilen für die Tabelle crashes zusammengefasst.
+ *
+ *     $rows = require __DIR__ . '/transform.php';
+ *
+ * Eine Zeile pro Jahr, Saison, Strassenart, Unfalltyp und Unfallschwere.
+ * Monate werden zu Saisons zusammengefasst (Sommer = April bis September,
+ * Winter = Oktober bis März), Wochentage werden aufsummiert.
+ * Aus über 340'000 Zellen werden so wenige Tausend Zeilen.
+ */
 
-// Ausgabe von datensatz_autounfaelle.php zwischenspeichern
-ob_start();
+$data = require __DIR__ . '/extract.php';
 
-// datensatz_autounfaelle.php ausführen
-include __DIR__ . "/datensatz_autounfaelle.php";
+$sommerMonate = [4, 5, 6, 7, 8, 9];
 
-// JSON-Ausgabe holen
-$json = ob_get_clean();
+$dimension = $data['dataset']['dimension'];
+$values    = $data['dataset']['value'];
 
-// JSON in PHP-Array umwandeln
-$data = json_decode($json, true);
+// Labels als normale Listen 0, 1, 2 ...
+$labels = fn(string $dim) => array_values($dimension[$dim]['category']['label']);
 
-// Array für transformierte Daten
-$result = [];
+$schwereLabels = $labels('Unfallschwere');
+$typLabels     = $labels('Unfalltyp');
+$strasseLabels = $labels('Strassenart');
+$jahrLabels    = $labels('Jahr');
+$anzahlWochentage = count($dimension['Wochentag']['category']['label']);
 
-// Die extrahierten Unfälle holen
-$accidents = $data["accidents"];
+// Monatsnummern (1–12) in der Reihenfolge der Dimension → Saison
+$saisonProMonat = array_map(
+    fn($m) => in_array((int)$m, $sommerMonate, true) ? 'Sommer' : 'Winter',
+    array_keys($dimension['Unfallmonat']['category']['index'])
+);
 
+$rows = [];
+$index = 0;
 
-// Durch alle Unfälle gehen
-foreach ($accidents as $accident) {
+// Gleiche Reihenfolge wie die Dimensionen im JSON (extract.php prüft sie).
+// Die Grössen kommen aus der Datei selbst, nicht aus festen Zahlen.
+foreach ($schwereLabels as $severity) {
+    foreach ($typLabels as $accidentType) {
+        foreach ($saisonProMonat as $season) {
+            for ($wochentag = 0; $wochentag < $anzahlWochentage; $wochentag++) {
+                foreach ($strasseLabels as $roadType) {
+                    foreach ($jahrLabels as $year) {
 
-    $year = $accident["year"];
-    $season = $accident["season"];
-    $roadType = $accident["roadType"];
-    $accidentType = $accident["accidentType"];
-    $severity = $accident["severity"];
-    $count = $accident["count"];
+                        $anzahl = (int)($values[$index++] ?? 0);
+                        if ($anzahl <= 0) {
+                            continue;
+                        }
 
-
-    // Eindeutiger Schlüssel für diese Kombination
-    $key =
-        $year . "-" .
-        $season . "-" .
-        $roadType . "-" .
-        $accidentType . "-" .
-        $severity;
-
-
-    // Falls diese Kombination noch nicht existiert,
-    // neuen Datensatz anlegen
-    if (!isset($result[$key])) {
-
-        $result[$key] = [
-            "year" => $year,
-            "season" => $season,
-            "roadType" => $roadType,
-            "accidentType" => $accidentType,
-            "severity" => $severity,
-            "accidents" => 0
-        ];
+                        $key = "$year|$season|$roadType|$accidentType|$severity";
+                        $rows[$key] ??= [
+                            'year'         => (int)$year,
+                            'season'       => $season,
+                            'roadType'     => $roadType,
+                            'accidentType' => $accidentType,
+                            'severity'     => $severity,
+                            'accidents'    => 0,
+                        ];
+                        $rows[$key]['accidents'] += $anzahl;
+                    }
+                }
+            }
+        }
     }
-
-
-    // Anzahl Unfälle addieren
-    $result[$key]["accidents"] += $count;
 }
 
-
-// Normales Array daraus machen
-$result = array_values($result);
-
-
-// JSON ausgeben
-header("Content-Type: application/json; charset=utf-8");
-
+return array_values($rows);

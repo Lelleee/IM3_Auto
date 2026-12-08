@@ -1,30 +1,64 @@
 <?php
+/**
+ * LOAD: Transformierte Zeilen in die Tabelle crashes schreiben.
+ *
+ * Aufruf:
+ *   Kommandozeile / Cronjob:  php etl/load.php
+ *   Browser:                  etl/load.php?token=...   (Token aus config.php)
+ */
 
 require_once __DIR__ . '/config.php';
 
-$data = include __DIR__ . '/transform.php';
+$istCli = PHP_SAPI === 'cli';
 
-global $pdo;
+// --- Zugriffsschutz ---------------------------------------------------------
+if (!$istCli) {
+    header('Content-Type: text/plain; charset=utf-8');
+    $token = $_GET['token'] ?? '';
+    if (empty($etlToken) || !is_string($token) || !hash_equals($etlToken, $token)) {
+        http_response_code(403);
+        exit('Zugriff verweigert.');
+    }
+}
+
+// --- Extract + Transform ----------------------------------------------------
+try {
+    $rows = require __DIR__ . '/transform.php';
+} catch (Throwable $e) {
+    error_log('load.php (transform): ' . $e->getMessage());
+    http_response_code(500);
+    exit($istCli ? 'Fehler beim Transformieren: ' . $e->getMessage() . PHP_EOL : 'Daten konnten nicht verarbeitet werden.');
+}
+
+// --- Load -------------------------------------------------------------------
+$sql = 'INSERT INTO crashes (`year`, season, road_type, accident_type, severity, accidents)
+        VALUES (:year, :season, :road_type, :accident_type, :severity, :accidents)
+        ON DUPLICATE KEY UPDATE accidents = VALUES(accidents)';
 
 try {
     $pdo = new PDO($dsn, $username, $password, $options);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $statement = $pdo->prepare($sql);
+
+    // Alles oder nichts: bricht es mittendrin ab, bleibt die alte Tabelle stehen
+    $pdo->beginTransaction();
+    foreach ($rows as $row) {
+        $statement->execute([
+            ':year'          => $row['year'],
+            ':season'        => $row['season'],
+            ':road_type'     => $row['roadType'],
+            ':accident_type' => $row['accidentType'],
+            ':severity'      => $row['severity'],
+            ':accidents'     => $row['accidents'],
+        ]);
+    }
+    $pdo->commit();
 } catch (PDOException $e) {
-
-    echo $e->getMessage();
-
+    if (isset($pdo) && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    error_log('load.php (db): ' . $e->getMessage());
+    http_response_code(500);
+    exit($istCli ? 'Datenbankfehler: ' . $e->getMessage() . PHP_EOL : 'Datenbankfehler beim Laden.');
 }
 
-$sql = "INSERT INTO crashes (`year`, season, road_type, accident_type, severity, accidents) VALUES (:YEAR, :SEASON, :ROADTYPE, :ACCIDENTTYPE, :SEVERITY, :ACCIDENTS) ON DUPLICATE KEY UPDATE accidents = VALUES(accidents);";
-$statement = $pdo->prepare($sql);
-
-foreach ($result as $row) {
-    $statement->execute([
-        ':YEAR' => $row['year'],
-        ':SEASON' => $row['season'],
-        ':ROADTYPE' => $row['roadType'],
-        ':ACCIDENTTYPE' => $row['accidentType'],
-        ':SEVERITY' => $row['severity'],
-        ':ACCIDENTS' => $row['accidents']
-    ]);
-}
+echo count($rows) . ' Zeilen geladen.' . PHP_EOL;

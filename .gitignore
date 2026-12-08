@@ -1,1 +1,10 @@
-etl/config.php
+# Zugangsdaten: config.php nie ins Repo, config.template.php schon
+config.php
+**/config.php
+.vscode/sftp.json
+
+# Editor / System
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
