@@ -1,33 +1,8 @@
-// =====================================================================
-//  Strassenlage: Scrollytelling über Unfälle nach Strassenart (von der Nebenstrasse bis zur Autobahn)
-//
-//  Aufbau dieser Datei:
-//    1. Einstellungen und Codetabellen
-//    2. Hilfsfunktionen
-//    3. Daten laden und zusammenfassen
-//    4. Texte für Beschriftung und Textfeld rechts
-//    5. Diagramm links (Chart.js)
-//    6. DOM-Elemente
-//    7. Grafiken (Auto, Lastwagen, Aufprall)
-//    8. Welt aufbauen (Strassen, Parkplatz, Haus, Bäume, Fahrzeuge)
-//    9. Kamera und Rendern beim Scrollen
-//   10. Filter unter der Geschichte
-//
-//  Das ganze Aussehen steht in styles.css.
-//  Dieses Script setzt nur Klassen und Zahlen als CSS-Variablen (zum Beispiel --x oder --sichtbar).
-//  Was mit diesen Zahlen passiert, entscheidet das CSS.
-// =====================================================================
-
-
-// =====================================================================
-// 1. Einstellungen und Codetabellen
-// =====================================================================
 const URL_DATEN = "etl/unload.php?crashes=true";
 const JAHR_MIN = 1992;
 const JAHR_MAX = 2025;
-const SPLIT = 2008;      // für «früher / heute» in der Beschriftung (JAHR_MIN bis SPLIT gegen SPLIT + 1 bis JAHR_MAX)
+const SPLIT = 2008;
 
-// Codes des BFS-Datensatzes und ihre Namen. Die Daten dürfen Nummern oder schon Texte liefern.
 const STRASSEN_NAMEN = {
     430: "Autobahn",
     431: "Autostrasse",
@@ -36,7 +11,6 @@ const STRASSEN_NAMEN = {
     434: "Autobahnnebenanlage",
 };
 
-// Offizielle BFS-Bezeichnungen, darum hier keine Rechtschreibprüfung
 // noinspection SpellCheckingInspection
 const UNFALLTYP_NAMEN = {
     0: "Schleuder-, Selbstunfall",
@@ -46,10 +20,9 @@ const UNFALLTYP_NAMEN = {
     4: "Einbiegeunfall",
     5: "Unfall beim Überqueren der Fahrbahn",
     6: "Frontalkollision",
-    8: "Fussgängerunfall",        // einen Code 7 gibt es nicht
+    8: "Fussgängerunfall",
 };
 
-// kurz = Beschriftung in der Legende, farbe = Endung der CSS-Klasse für Balken und Punkt (zum Beispiel farbe-leicht)
 const SCHWERE_NAMEN = {
     31500: { name: "Unfall mit Leichtverletzten", kurz: "Leichtverletzte", farbe: "leicht" },
     3160:  { name: "Unfall mit Schwerverletzten", kurz: "Schwerverletzte", farbe: "schwer" },
@@ -57,14 +30,12 @@ const SCHWERE_NAMEN = {
 };
 const SCHWERE_REIHE = ["31500", "3160", "317"];
 
-// Saison: kommt aus der Spalte "season" der Datenbank (April–September = Sommer, Oktober–März = Winter)
 const SAISON_REIHE = ["Sommer", "Winter"];
 const SAISON_NAMEN = {
     Sommer: { kurz: "Apr–Sep", farbe: "sommer" },
     Winter: { kurz: "Okt–Mär", farbe: "winter" },
 };
 
-// Reihenfolge der Geschichte. "code" = Strassenart (siehe STRASSEN_NAMEN), "titel" = Anzeige.
 const PHASEN = [
     { code: "433", titel: "Nebenstrassen" },
     { code: "432", titel: "Hauptstrassen" },
@@ -72,22 +43,17 @@ const PHASEN = [
     { code: "430", titel: "Autobahnen" },
 ];
 
-// Zeitplan als Scrollfortschritt von 0 bis 1
 const ZEIT = {
-    heroFade:   [0.015, 0.065],                              // Titel blendet aus, die Welt rutscht an ihren Platz
-    phaseStart: [0, 0.31, 0.55, 0.78],                       // ab hier gehören Diagramme/Text zur Phase (Mitte der Wolken)
-    reveal:     [0.17, 0.35, 0.59, 0.82],                    // Beschriftung blendet ein (nach den Wolken)
-    hide:       [0.27, 0.51, 0.74, 1.10],                    // Beschriftung blendet aus (Wolken kommen)
-    pans:       [[0.27, 0.35], [0.51, 0.59], [0.74, 0.82]],  // Übergang zur nächsten Strasse: Wolken decken alles zu, Kamera fliegt weiter
-    crash:      [0.23, 0.46, 0.69, 0.925],                   // Aufprall je Phase
-    crash4b:    0.96,                                        // zweiter Aufprall auf der Autobahn
+    heroFade:   [0.015, 0.065],
+    phaseStart: [0, 0.31, 0.55, 0.78],
+    reveal:     [0.17, 0.35, 0.59, 0.82],
+    hide:       [0.27, 0.51, 0.74, 1.10],
+    pans:       [[0.27, 0.35], [0.51, 0.59], [0.74, 0.82]],
+    crash:      [0.23, 0.46, 0.69, 0.925],
+    crash4b:    0.96,
 };
-const [P2, P3, P4] = ZEIT.pans.map(p => p[1]);               // Scrollpunkte, ab denen das nächste Auto losfährt
+const [P2, P3, P4] = ZEIT.pans.map(p => p[1]);
 
-
-// =====================================================================
-// 2. Hilfsfunktionen
-// =====================================================================
 const $ = s => document.querySelector(s);
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const begrenzen = (min, x, max) => Math.max(min, Math.min(max, x));
@@ -101,44 +67,21 @@ const prozent = anteil => (anteil * 100).toLocaleString("de-CH", { maximumFracti
 const veraenderung = (alt, neu) => alt > 0 ? Math.round((neu - alt) / alt * 100) : null;
 const veraenderungText = d => d === null ? "" : ` (${d > 0 ? "+" : ""}${d} %)`;
 
-// CSS-Variablen setzen und lesen
 const setzeVars = (el, werte) => { for (const [k, v] of Object.entries(werte)) el.style.setProperty(`--${k}`, v); };
 const cssWert = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-// CSS-Variablen als Text für ein style-Attribut, zum Beispiel cssVars({ anteil: "40%" })
 const cssVars = werte => Object.entries(werte).map(([k, v]) => `--${k}:${v}`).join(";");
-// Position und Grösse in Pixeln, zum Beispiel pos({x: 10, y: 20})
 const pos = werte => cssVars(Object.fromEntries(Object.entries(werte).map(([k, v]) => [k, v + "px"])));
 
+let datenFehlerGrund = "";
 
-// =====================================================================
-// 3. Daten laden und zusammenfassen
-// =====================================================================
-/**
- * Ein Datensatz, so wie ihn unload.php aus der Datenbank (Tabelle crashes) liefert
- * @typedef {Object} DbZeile
- * @property {string|number} year           Jahr
- * @property {string} season                "Sommer" oder "Winter"
- * @property {string|number} road_type      Strassenart (Name oder Code)
- * @property {string|number} accident_type  Unfalltyp (Name oder Code)
- * @property {string|number} severity       Unfallschwere (Name oder Code)
- * @property {string|number} accidents      Anzahl Unfälle
- */
+function fehlerHinweisZeigen(meldung) {
+    datenFehlerGrund = meldung;
+    const box = $("#dataError");
+    if (!box) return;
+    box.textContent = meldung;
+    box.hidden = false;
+}
 
-/**
- * Der Rest dieser Datei arbeitet mit diesen Feldnamen (camelCase).
- * @typedef {Object} Unfall
- * @property {string|number} year
- * @property {string} season
- * @property {string|number} roadType
- * @property {string|number} accidentType
- * @property {string|number} severity
- * @property {number} accidents
- */
-
-// Die Datenbank nennt die Spalten road_type und accident_type, der Rest des Codes sagt roadType und accidentType.
-// Hier wird einmal übersetzt. Zeilen im alten Format (camelCase) funktionieren weiterhin.
-/** @returns {Unfall} */
 function zeileUebersetzen(z) {
     return {
         year:         z.year,
@@ -146,29 +89,31 @@ function zeileUebersetzen(z) {
         roadType:     z.road_type ?? z.roadType,
         accidentType: z.accident_type ?? z.accidentType,
         severity:     z.severity,
-        accidents:    Number(z.accidents) || 0,      // MySQL liefert Zahlen je nach Einstellung als Text
+        accidents:    Number(z.accidents) || 0,
     };
 }
 
-/** @returns {Promise<Unfall[]>} */
 async function datenLaden() {
     try {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 8000);   // hängt der Server, geht es nach 8 s ohne Daten weiter
-        const res = await fetch(URL_DATEN, { signal: ctrl.signal });
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        const res = await fetch(URL_DATEN, { signal: ctrl.signal, cache: "no-store" });
         clearTimeout(timer);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (Array.isArray(json) && json.length) return json.map(zeileUebersetzen);
-        console.warn("unload.php hat keine Zeilen geliefert. Ist die Tabelle crashes gefüllt (load.php ausgeführt)?", json);
+        const msg = "Die Unfalldaten sind derzeit leer (Tabelle crashes evtl. noch nicht befüllt).";
+        console.warn("unload.php hat keine Zeilen geliefert.", json);
+        fehlerHinweisZeigen(msg);
     } catch (err) {
+        const msg = "Die Unfalldaten konnten nicht geladen werden (etl/unload.php nicht erreichbar). Bitte später erneut versuchen.";
         console.warn("Daten nicht erreichbar:", URL_DATEN, err);
+        fehlerHinweisZeigen(msg);
     }
     return [];
 }
 const data = await datenLaden();
 
-// Liefert den Code als Text, egal ob die Daten die Nummer (433) oder schon den Namen ("Nebenstrasse") enthalten
 const unbekannt = { Strassenart: new Set(), Unfalltyp: new Set(), Unfallschwere: new Set() };
 function codeVon(tabelle, wert, dimension) {
     const s = String(wert).trim();
@@ -186,9 +131,9 @@ const nameVon = (tabelle, code) => {
     return t === undefined ? `Code ${code}` : (typeof t === "string" ? t : t.name);
 };
 
-const proStrasse = {};   // {strassenCode: {jahr: anzahl}}
-const schwere = {};      // {strassenCode: {schwereCode: anzahl}}
-const saisons = {};      // {strassenCode: {Sommer: {n, typen, schwere}, Winter: {n, typen, schwere}}}
+const proStrasse = {};
+const schwere = {};
+const saisons = {};
 for (const e of data) {
     const j = Number(e.year);
     if (j < JAHR_MIN || j > JAHR_MAX) continue;
@@ -201,7 +146,6 @@ for (const e of data) {
     schwere[strasse] ??= {};
     schwere[strasse][sch] = (schwere[strasse][sch] || 0) + n;
 
-    // Saison (Sommer/Winter), falls die Daten das Feld "season" enthalten
     const saison = SAISON_REIHE.find(s => s.toLowerCase() === String(e.season ?? "").trim().toLowerCase());
     if (saison) {
         const sa = ((saisons[strasse] ??= {})[saison] ??= { n: 0, typen: {}, schwere: {} });
@@ -210,11 +154,8 @@ for (const e of data) {
         sa.schwere[sch] = (sa.schwere[sch] || 0) + n;
     }
 }
-console.log("Strassenarten in den Daten:", Object.keys(proStrasse).map(c => `${c} = ${nameVon(STRASSEN_NAMEN, c)}`));
-console.log("Saison-Daten:", Object.keys(saisons).length ? "vorhanden" : "fehlen – Spalte «season» in der Tabelle crashes prüfen");
 for (const [dim, set] of Object.entries(unbekannt)) {
-    if (set.size) console.warn(`Unbekannte ${dim}-Werte: ${[...set].join(", ")} – bitte die Tabelle oben ergänzen. ` +
-        `Falls dort kleine Zahlen wie 0, 1 und 2 in anderer Reihenfolge stehen, liefert die PHP-Datei evtl. Positionen statt Codes.`);
+    if (set.size) console.warn(`Unbekannte ${dim}-Werte: ${[...set].join(", ")}`);
 }
 
 const jahreAlt = range(JAHR_MIN, SPLIT);
@@ -222,16 +163,10 @@ const jahreNeu = range(SPLIT + 1, JAHR_MAX);
 const jahreAlle = range(JAHR_MIN, JAHR_MAX);
 const werte = (code, jahre) => jahre.map(j => proStrasse[code]?.[j] ?? 0);
 
-
-// =====================================================================
-// 4. Texte für Beschriftung (oben) und Textfeld (rechts)
-// =====================================================================
-// Gestapelter Balken mit einem Segment pro Teil (Farbe über die Klasse, Breite über --anteil)
 const balkenTeile = teile => teile.map(({ anteil, farbe }) =>
     `<span class="farbe-${farbe}" style="${cssVars({ anteil: (anteil * 100).toFixed(2) + "%" })}"></span>`).join("");
 const punkt = farbe => `<i class="farbe-${farbe}"></i>`;
 
-// Beschriftung oben: Unfallschwere als Balken + Durchschnitt früher/heute
 function faktenText(i) {
     const code = PHASEN[i].code;
     if (!proStrasse[code]) return `Für «${esc(nameVon(STRASSEN_NAMEN, code))}» wurden keine Daten gefunden.`;
@@ -239,7 +174,7 @@ function faktenText(i) {
     const avgA = summe(alt) / alt.length, avgN = summe(neu) / neu.length;
 
     const sch = schwere[code];
-    const totalSch = summe(Object.values(sch));
+    const totalSch = summe(Object.values(sch)) || 1;
     const reihe = SCHWERE_REIHE.map(c => ({ ...SCHWERE_NAMEN[c], anteil: (sch[c] || 0) / totalSch }));
     const legende = reihe.map(t => `<span>${punkt(t.farbe)}${esc(t.kurz)} ${prozent(t.anteil)}</span>`).join(" &nbsp; ");
 
@@ -248,7 +183,6 @@ function faktenText(i) {
         `<span class="c-avg">Ø ${fmt(avgA)} Unfälle pro Jahr früher → Ø ${fmt(avgN)} heute${veraenderungText(veraenderung(avgA, avgN))}</span>`;
 }
 
-// Textfeld rechts: Sommer und Winter plus weitere Details
 function saisonText(i) {
     const { code, titel } = PHASEN[i];
     const kopf = `<p class="s-head">${esc(titel)} · ${JAHR_MIN}–${JAHR_MAX}</p>`;
@@ -257,9 +191,8 @@ function saisonText(i) {
     if (!s) return kopf + `<p class="s-note">Für die Aufteilung in Sommer und Winter braucht die Seite die Spalte <code>season</code> in der Tabelle <code>crashes</code>.</p>`;
 
     const jahre = JAHR_MAX - JAHR_MIN + 1;
-    const total = summe(SAISON_REIHE.map(n => s[n]?.n || 0));
+    const total = summe(SAISON_REIHE.map(n => s[n]?.n || 0)) || 1;
 
-    // Kennzahlen pro Saison
     const sp = {};
     for (const n of SAISON_REIHE) {
         const a = s[n] ?? { n: 0, typen: {}, schwere: {} };
@@ -278,7 +211,6 @@ function saisonText(i) {
     const zeile = (label, feld) => `<tr><th>${label}</th>${SAISON_REIHE.map(n => `<td>${sp[n][feld]}</td>`).join("")}</tr>`;
     const kopfzeile = `<tr><th></th>${SAISON_REIHE.map(n => `<td><b>${n}</b><br>${SAISON_NAMEN[n].kurz}</td>`).join("")}</tr>`;
 
-    // Verlauf über alle Jahre
     const reihe = jahreAlle.map(j => [j, proStrasse[code]?.[j] ?? 0]);
     const hoch = reihe.reduce((a, b) => (b[1] > a[1] ? b : a));
     const tief = reihe.reduce((a, b) => (b[1] < a[1] ? b : a));
@@ -295,12 +227,6 @@ function saisonText(i) {
         `</div>`;
 }
 
-
-// =====================================================================
-// 5. Diagramm links mit allen Jahren in einem Verlauf
-// =====================================================================
-// Chart.js wird in index.html als eigenes Script geladen und steht danach als window.Chart bereit.
-// Es zeichnet auf ein canvas und liest seine Farben deshalb aus den CSS-Variablen --chart-line usw.
 const Chart = /** @type {any} */ (window).Chart;
 
 function chartBauen(canvasId, jahre) {
@@ -323,10 +249,6 @@ function chartBauen(canvasId, jahre) {
 }
 const chartL = chartBauen("chartLinks", jahreAlle);
 
-
-// =====================================================================
-// 6. DOM-Elemente
-// =====================================================================
 const story = $("#story"), scene = $("#scene"), world = $("#world");
 const hero = $("#hero");
 const caption = $("#caption"), capNum = $("#capNum"), capTitle = $("#capTitle"), capFacts = $("#capFacts");
@@ -341,11 +263,6 @@ kulissenLayer.className = "layer";
 fahrzeugLayer.className = "layer";
 world.append(kulissenLayer, fahrzeugLayer);
 
-
-// =====================================================================
-// 7. Grafiken (Blick von oben, Front zeigt nach oben)
-// =====================================================================
-// Die SVGs enthalten nur Formen. Farben und Grösse kommen aus dem CSS (Abschnitt 8).
 const carSVG = `<svg viewBox="0 0 60 110">
   <rect class="rad" x="2" y="18" width="9" height="22" rx="3"/>
   <rect class="rad" x="49" y="18" width="9" height="22" rx="3"/>
@@ -374,7 +291,6 @@ const truckSVG = `<svg viewBox="0 0 60 170">
   <rect class="licht-hinten" x="39" y="162" width="10" height="4" rx="2"/>
 </svg>`;
 
-// Stern mit n Zacken (Aussenradius R, Innenradius r) um den Mittelpunkt 75/75
 function starPath(R, r, n) {
     let d = "";
     for (let i = 0; i < n * 2; i++) {
@@ -388,14 +304,8 @@ const boomSVG = `<svg viewBox="0 0 150 150">
   <path class="stern-innen" d="${starPath(44, 24, 10)}"/>
 </svg>`;
 
-
-// =====================================================================
-// 8. Welt aufbauen (beim Start und bei jeder Grössenänderung)
-// =====================================================================
-// Keyframe: bei Scrollfortschritt p steht das Fahrzeug bei x/y mit Drehung rot (Grad)
 const K = (p, x, y, rot) => ({ p, x, y, rot });
 
-// Position zwischen zwei Keyframes linear berechnen
 function pose(keys, p) {
     if (p <= keys[0].p) return keys[0];
     const last = keys[keys.length - 1];
@@ -407,7 +317,6 @@ function pose(keys, p) {
     return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, rot: a.rot + (b.rot - a.rot) * u };
 }
 
-// Kreisbogen für Kurven: th in Grad, Position = Mittelpunkt + Radius * (cos, sin), Bildschirm-y zeigt nach unten
 function arc(p0, p1, mx, my, rad, th0, th1, rotOffset, n = 5) {
     const out = [];
     for (let i = 0; i < n; i++) {
@@ -417,7 +326,7 @@ function arc(p0, p1, mx, my, rad, th0, th1, rotOffset, n = 5) {
     return out;
 }
 
-let startVersatz = 0;      // Welt startet um diese Pixel nach unten verschoben (Platz für den Titel)
+let startVersatz = 0;
 let W = 0, H = 0, tl = null, phaseIdx = -1;
 
 function layout() {
@@ -433,30 +342,27 @@ function layout() {
     ];
     const [r0, r1, r2, r3] = road;
 
-    // ----- Phase 1: Parkplatz, Haus, Abbiegen -----
     const roadLeft = cx - r0.w / 2, roadRight = cx + r0.w / 2;
-    const lane1 = cx - r0.w / 4;                       // Rechtsverkehr, Fahrt nach unten = linke Bildhälfte
+    const lane1 = cx - r0.w / 4;
     const lotTop = 0.50 * H;
-    const lotH = 275;                                  // Höhe des Parkplatzes (gleicher Wert wie .lot im CSS)
-    // So weit nach unten schieben, wie der Parkplatz noch komplett im Bild bleibt (schmale Bildschirme: Titel steht oben)
+    const lotH = 275;
     startVersatz = W >= 900 ? Math.max(0.04 * H, Math.min(0.30 * H, H - lotTop - lotH - 28)) : 0.30 * H;
     const lotRight = roadLeft - 14;
     const lotW = Math.max(70, Math.min(W * 0.34, 420, lotRight - 8));
     const lotLeft = lotRight - lotW;
-    const xLot = lotLeft + 35;                         // Mitte der ersten Parkbucht
+    const xLot = lotLeft + 35;
     const yP = lotTop + 75;
     const rad = begrenzen(30, (lane1 - xLot) / 2, 60);
     const aY0 = lotTop + 150;
-    const y1 = aY0 + rad;                              // Mittellinie der Ausfahrt
+    const y1 = aY0 + rad;
     const xr = lane1 - rad;
-    const yc1 = 1.55 * H;                              // Unfallstelle Nebenstrasse
-    const yo = yc1 + 70;                               // Einfahrt des Unfallgegners
+    const yc1 = 1.55 * H;
+    const yo = yc1 + 70;
     const gap = W < 800 ? 24 : 60;
     const houseLeft = roadRight + gap;
     const houseW = Math.max(70, Math.min(W * 0.26, 360, W - houseLeft - 8));
     const houseTop = 0.44 * H, houseH = 0.30 * H;
 
-    // ----- Statische Elemente: nur Klasse + Position/Grösse als CSS-Variablen -----
     let html = "";
     for (const r of road) {
         html += `<div class="road ${r.cls}" style="${pos({ y: r.top, w: r.w, h: r.bottom - r.top })}"></div>`;
@@ -467,7 +373,6 @@ function layout() {
     html += `<div class="psign" style="${pos({ x: lotLeft + 6, y: lotTop - 38 })}">P</div>`;
     html += `<div class="house" style="${pos({ x: houseLeft, y: houseTop, w: houseW, h: houseH })}"><div class="chimney"></div></div>`;
 
-    // Bäume (feste Zufallszahlen, damit sie bei Resize gleich bleiben)
     let seed = 7;
     const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
     for (let y = 40; y < 5.15 * H; y += 60 + rnd() * 40) {
@@ -480,38 +385,33 @@ function layout() {
             const off = half + 30 + rnd() * maxOff * 0.9;
             const size = 26 + rnd() * 30;
             const x = cx + side * off;
-            if (y < 1.05 * H) continue;                                 // Tunnel, Parkplatz und Haus freihalten
-            if (side > 0 && Math.abs(y - yo) < 80) continue;            // Einfahrt freihalten
+            if (y < 1.05 * H) continue;
+            if (side > 0 && Math.abs(y - yo) < 80) continue;
             const d = size.toFixed(0);
             html += `<div class="tree" style="${pos({ x: (x - size / 2).toFixed(0), y: (y - size / 2).toFixed(0), w: d, h: d })}"></div>`;
         }
     }
     kulissenLayer.innerHTML = html;
 
-    // ----- Masse für das CSS: Weltgrösse, Tunnel, Wolkenbänke -----
     setzeVars(world, {
         "welt-h":   (6.4 * H) + "px",
-        "rw":       r0.w.toFixed(0) + "px",             // Strassenbreite (Tunnelportal)
-        "road-top": r0.top.toFixed(0) + "px",           // Beginn der Strasse (Tunnelportal)
-        "bank-h":   (0.24 * H).toFixed(0) + "px",       // Höhe der Wolkenbänke
+        "rw":       r0.w.toFixed(0) + "px",
+        "road-top": r0.top.toFixed(0) + "px",
+        "bank-h":   (0.24 * H).toFixed(0) + "px",
     });
     [r1, r2, r3].forEach((r, i) => setzeVars(world, {
         [`seam${i + 1}-y`]: r.top.toFixed(0) + "px",
         [`seam${i + 1}-w`]: r.w.toFixed(0) + "px",
     }));
 
-    // ----- Fahrzeuge und ihre Bewegungen -----
-    // typ = "car" oder "truck", lack = Endung der Farbklasse im CSS (zum Beispiel lack-coral)
     const defs = [];
     const add = (typ, lack, keys) => { const d = { typ, lack, keys }; defs.push(d); return d; };
 
-    // Dekoration: geparkte Autos
     const bays = Math.floor(lotW / 70);
     for (const [i, lack] of [[2, "sand"], [4, "sage"]]) {
         if (i < bays) add("car", lack, [K(0, lotLeft + 35 + 70 * i, yP, 180)]);
     }
 
-    // Auto 1 (Nebenstrasse): Parkplatz → Linkskurve → Ausfahrt → Rechtsabbiegen → Unfall
     const t1 = ZEIT.crash[0];
     const hero1 = add("car", "coral", [
         K(0, xLot, yP, 180),
@@ -521,7 +421,6 @@ function layout() {
         K(t1, lane1, yc1, 180),
         K(t1 + 0.015, lane1 - 12, yc1 + 14, 198),
     ]);
-    // Gegner 1: biegt aus der Seiteneinfahrt ein (Seitenaufprall)
     const xw = roadRight + 120;
     add("car", "teal", [
         K(0, xw, yo, 270),
@@ -530,10 +429,9 @@ function layout() {
         K(t1 + 0.015, lane1 - 14, yo + 8, 282),
     ]);
 
-    // Auto 2 (Hauptstrasse): Frontalunfall mit Gegenverkehr
     const t2 = ZEIT.crash[1];
     const lane2 = cx - r1.w / 4, east2 = cx + r1.w / 4;
-    const y2s = 2 * H + 0.26 * H, yc2 = 2 * H + 0.48 * H;     // Autos bleiben mind. 0,26 H von den Wolken über den Strassenwechseln entfernt
+    const y2s = 2 * H + 0.26 * H, yc2 = 2 * H + 0.48 * H;
     const hero2 = add("car", "amber", [
         K(0, lane2, y2s, 180),
         K(P2, lane2, y2s, 180),
@@ -549,7 +447,6 @@ function layout() {
         K(t2 + 0.02, lane2 + 20, yc2 + 102, 14),
     ]);
 
-    // Auto 3 (Autostrasse): Auffahrunfall
     const t3 = ZEIT.crash[2];
     const lane3 = cx - r2.w / 4;
     const y3s = 3 * H + 0.26 * H, yc3 = 3 * H + 0.58 * H;
@@ -568,7 +465,6 @@ function layout() {
         K(t3 + 0.02, lane3 + 4, yc3 + 108, 183),
     ]);
 
-    // Auto 4 (Autobahn): Stauende, Auffahrunfall mit Lastwagen und Folgeunfall
     const t4 = ZEIT.crash[3], t4b = ZEIT.crash4b;
     const outer = cx - r3.w * 0.375;
     const y5s = 4 * H + 0.28 * H, y4s = y5s + 190, yc4 = 4 * H + 0.85 * H;
@@ -601,7 +497,6 @@ function layout() {
         d.el = el;
     }
 
-    // Aufprall-Effekte (Position fest, Grösse/Drehung/Sichtbarkeit beim Scrollen)
     const events = [
         { p: ZEIT.crash[0], x: lane1 + 4, y: yc1 + 56 },
         { p: ZEIT.crash[1], x: lane2 + 4, y: yc2 + 50 },
@@ -627,13 +522,9 @@ function layout() {
     };
 }
 
-
-// =====================================================================
-// 9. Kamera und Rendern beim Scrollen
-// =====================================================================
 function camFollow(k, p) {
     const y = pose(tl.heroes[k].keys, p).y;
-    let f = 0.40;                                           // Auto steht bei 40 % der Bildhöhe
+    let f = 0.40;
     if (k === 0) f = 0.62 + (0.40 - 0.62) * smoothStep((p - 0.17) / 0.05);
     let cam = y - f * H;
     cam = k === 0 ? Math.max(0, cam) : Math.max(tl.secTop[k], cam);
@@ -654,7 +545,6 @@ function camera(p) {
     return camFollow(k, p);
 }
 
-// Phase wechseln: Diagramm und Texte neu füllen
 function setPhase(i) {
     phaseIdx = i;
     const { code, titel } = PHASEN[i];
@@ -671,7 +561,6 @@ function setPhase(i) {
     capFacts.innerHTML = faktenText(i);
 }
 
-// Alles zeichnen, was vom Scrollfortschritt p abhängt (nur Zahlen, das Aussehen steht im CSS)
 function render(p) {
     if (!tl) return;
 
@@ -679,13 +568,11 @@ function render(p) {
     for (let i = 0; i < PHASEN.length; i++) if (p >= ZEIT.phaseStart[i]) k = i;
     if (k !== phaseIdx) setPhase(k);
 
-    // Fahrzeuge
     for (const v of tl.vehicles) {
         const q = pose(v.keys, p);
         setzeVars(v.el, { x: q.x.toFixed(1) + "px", y: q.y.toFixed(1) + "px", rot: q.rot.toFixed(1) + "deg" });
     }
 
-    // Aufprall-Effekte und Kamera-Wackeln
     let amp = 0;
     for (const b of tl.booms) {
         const t = p - b.ev.p;
@@ -699,26 +586,22 @@ function render(p) {
         setzeVars(b.el, { sichtbar: o.toFixed(3), s: s.toFixed(3), rot: (Math.max(0, t) * 900).toFixed(1) + "deg" });
     }
 
-    // Kamera: Welt verschieben
-    const heroAus = 1 - smoothStep((p - ZEIT.heroFade[0]) / (ZEIT.heroFade[1] - ZEIT.heroFade[0]));   // 1 = Titel sichtbar, 0 = weg
+    const heroAus = 1 - smoothStep((p - ZEIT.heroFade[0]) / (ZEIT.heroFade[1] - ZEIT.heroFade[0]));
     const dx = Math.sin(p * 5200) * amp, dy = Math.cos(p * 6100) * amp;
     setzeVars(world, {
         "kamera-x": dx.toFixed(1) + "px",
         "kamera-y": (-camera(p) + dy + startVersatz * heroAus).toFixed(1) + "px",
     });
 
-    // Landingpage-Titel
     setzeVars(hero, { sichtbar: heroAus.toFixed(3) });
     hero.classList.toggle("ausgeblendet", heroAus <= 0.001);
 
-    // Beschriftung: erst Titel, nach dem Aufprall die Fakten aus den Daten
     const ein = smoothStep((p - ZEIT.reveal[k]) / 0.02);
     setzeVars(caption, {
         "sichtbar": (ein * (1 - smoothStep((p - ZEIT.hide[k]) / 0.02))).toFixed(3),
         "fakten-sichtbar": ein.toFixed(3),
     });
 
-    // Diagramme links/rechts erscheinen, sobald das Auto auf der Strasse ist
     const pa = smoothStep((p - 0.18) / 0.05).toFixed(3);
     setzeVars(panelL, { sichtbar: pa });
     setzeVars(panelR, { sichtbar: pa });
@@ -730,7 +613,6 @@ function progress() {
     return len > 0 ? clamp01(-r.top / len) : 0;
 }
 
-// Höchstens einmal pro Bild neu zeichnen
 let ticking = false;
 function onScroll() {
     if (ticking) return;
@@ -750,11 +632,6 @@ render(progress());
 window.addEventListener("scroll", onScroll, { passive: true });
 window.addEventListener("resize", onResize);
 
-
-// =====================================================================
-// 10. Filter mit der Anzahl Unfälle nach Auswahl
-// =====================================================================
-// Die Auswahlfelder werden aus den Daten gefüllt, gefiltert wird auf den Texten aus der Datenbank.
 (function filterBauen() {
     const felder = {
         year:         $("#fJahr"),
@@ -788,7 +665,6 @@ window.addEventListener("resize", onResize);
     fuellen(felder.accidentType, nachMenge("accidentType"), "Alle Unfallarten");
     fuellen(felder.severity, fest("severity", SCHWERE_REIHE.map(c => SCHWERE_NAMEN[c].name)), "Alle Schweregrade");
 
-    // Zahl läuft weich zum neuen Wert
     let angezeigt = 0, anim = 0;
     function zeigen(ziel) {
         cancelAnimationFrame(anim);
@@ -808,7 +684,9 @@ window.addEventListener("resize", onResize);
         zeigen(n);
         const anteil = gesamt ? n / gesamt : 0;
         setzeVars(balken, { anteil: Math.max(anteil * 100, n > 0 ? 1 : 0).toFixed(2) + "%" });
-        sub.textContent = (wahl.length ? "für " + wahl.map(([, v]) => v).join(" · ") : "für alle Unfälle") +
+        sub.textContent = !data.length && datenFehlerGrund
+            ? datenFehlerGrund
+            : (wahl.length ? "für " + wahl.map(([, v]) => v).join(" · ") : "für alle Unfälle") +
             ` – ${prozent(anteil)} aller erfassten Unfälle`;
     }
     for (const el of Object.values(felder)) el.addEventListener("change", aktualisieren);
